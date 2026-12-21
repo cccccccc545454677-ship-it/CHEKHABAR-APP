@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-const redirectUrl = 'com.chekhabar.app://login-callback';
+const googleWebClientId = '449661745463-9v42bk0lqk9f3rf4r6h4vf6se62o2kon.apps.googleusercontent.com';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final configured = supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
-  if (configured) await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  if (configured) {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    await GoogleSignIn.instance.initialize(serverClientId: googleWebClientId);
+  }
   runApp(CheKhabarApp(configured: configured));
 }
 
@@ -56,14 +60,17 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
   Future<void> signIn() async {
     setState(() { loading = true; error = null; });
     try {
-      final launched = await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: redirectUrl,
-        authScreenLaunchMode: LaunchMode.platformDefault,
-      );
-      if (!launched && mounted) {
-        setState(() => error = 'صفحه ورود گوگل باز نشد. دوباره تلاش کن.');
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final idToken = googleUser.authentication.idToken;
+      if (idToken == null) {
+        throw const AuthException('توکن ورود گوگل دریافت نشد.');
       }
+      final authorization = await googleUser.authorizationClient.authorizeScopes(['email', 'profile']);
+      await Supabase.instance.client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: authorization.accessToken,
+      );
     } on AuthException catch (e) {
       setState(() => error = e.message);
     } catch (_) {
