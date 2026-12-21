@@ -60,6 +60,8 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
   Future<void> signIn() async {
     setState(() { loading = true; error = null; });
     try {
+      // Clear any stale Google Credential Manager session before starting a fresh attempt.
+      await GoogleSignIn.instance.signOut();
       final googleUser = await GoogleSignIn.instance.authenticate();
       final idToken = googleUser.authentication.idToken;
       if (idToken == null) {
@@ -103,7 +105,7 @@ class _HomeShellState extends State<HomeShell> {
   final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), SimplePage(icon: Icons.add_box_outlined, title: 'ایجاد پست', subtitle: 'انتشار عکس و ویدئو در مرحله بعد تکمیل می‌شود.'), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout))]),
+    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await GoogleSignIn.instance.signOut(); await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
     body: pages[index],
     bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
       NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
