@@ -65,7 +65,9 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
       if (idToken == null) {
         throw const AuthException('توکن ورود گوگل دریافت نشد.');
       }
-      final authorization = await googleUser.authorizationClient.authorizeScopes(['email', 'profile']);
+      const scopes = ['email', 'profile'];
+      final authorization = await googleUser.authorizationClient.authorizationForScopes(scopes) ??
+          await googleUser.authorizationClient.authorizeScopes(scopes);
       await Supabase.instance.client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
@@ -73,8 +75,9 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
       );
     } on AuthException catch (e) {
       setState(() => error = e.message);
-    } catch (_) {
-      setState(() => error = 'ورود انجام نشد. تنظیمات اتصال را بررسی کن.');
+    } catch (e) {
+      debugPrint('Google sign-in error: $e');
+      setState(() => error = 'خطای ورود: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
