@@ -1,33 +1,22 @@
 # چه خبر؟ | Che Khabar
 
-A Persian-first Flutter social-network starter application.
+Persian-first Flutter social app starter.
 
-## Current status
+## Implemented
+- Persian right-to-left interface.
+- Google-only sign-in through Supabase OAuth; no phone-number login.
+- Auth gate, home, stories placeholder, search, create-post, messages and profile tabs.
+- Android OAuth callback: `com.chekhabar.app://login-callback/`.
+- GitHub Actions release APK build.
 
-This repository now contains the first runnable Flutter application shell:
-- Persian right-to-left interface
-- Home/feed placeholder and stories row
-- Bottom navigation for Home, Search, Create Post, Messages, and Profile
-- Android APK build workflow through GitHub Actions
+## Required provider configuration
+Google sign-in requires owner setup:
+1. Create/open a Supabase project.
+2. In Authentication -> Providers -> Google, enable Google and add the Google OAuth Client ID and Client Secret.
+3. In Authentication -> URL Configuration, allow this redirect URL exactly: `com.chekhabar.app://login-callback/`.
+4. In GitHub repository Settings -> Secrets and variables -> Actions -> Variables, add `SUPABASE_URL` (project URL) and `SUPABASE_ANON_KEY` (publishable/anon key).
+5. Re-run **Build Android APK**.
 
-## Build an Android APK
+Do not commit Google client secrets or Supabase service-role keys. Google credentials belong in Supabase provider settings.
 
-1. Open the **Actions** tab in this repository.
-2. Select **Build Android APK**.
-3. Choose **Run workflow** (or wait for the push-triggered run).
-4. When the workflow succeeds, open its run and download the artifact named `che-khabar-release-apk`.
-
-## Important next steps
-
-The current app is a starter UI, not a finished social network. Real accounts, Google sign-in, phone sign-in (currently not selected), posts, media uploads, chat, notifications, moderation, and live streaming still require implementation and backend configuration.
-
-Supabase is included as a dependency, but no project URL or anon key has been added. Never commit private keys, passwords, or service-role credentials. Configure public client values as GitHub Actions secrets before enabling backend features.
-
-## Local development
-
-Install Flutter stable, then run:
-
-```bash
-flutter pub get
-flutter run
-```
+The APK build can complete without these values, but the app will show a setup notice until they are added. Once configured, Google OAuth can be tested on a device.
