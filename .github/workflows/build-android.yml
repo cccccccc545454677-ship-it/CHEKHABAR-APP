@@ -17,11 +17,11 @@ jobs:
           channel: stable
       - name: Create Android platform files
         run: flutter create --platforms=android --org com.chekhabar --project-name=che_khabar .
-      - name: Print Android signing fingerprint
-        run: cd android && ./gradlew :app:signingReport
       - run: flutter pub get
       - name: Build release APK
         run: flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - name: Print Android signing fingerprint
+        run: cd android && ./gradlew :app:signingReport
       - uses: actions/upload-artifact@v4
         with:
           name: che-khabar-release-apk
