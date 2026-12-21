@@ -17,6 +17,19 @@ jobs:
           channel: stable
       - name: Create Android platform files
         run: flutter create --platforms=android --org com.chekhabar --project-name=che_khabar .
+      - name: Work around Android lint tool crash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/build.gradle.kts')
+          if not p.exists():
+              p = Path('android/app/build.gradle')
+          s = p.read_text()
+          if 'checkReleaseBuilds = false' not in s:
+              s = s.replace('android {', 'android {\\n    lint {\\n        checkReleaseBuilds = false\\n    }', 1)
+              p.write_text(s)
+          print(f'Configured release lint workaround in {p}')
+          PY
       - run: flutter pub get
       - name: Build release APK
         run: flutter build apk --release --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
