@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-const redirectUrl = 'com.chekhabar.app://login-callback/';
+const redirectUrl = 'com.chekhabar.app://login-callback';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,7 +56,14 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
   Future<void> signIn() async {
     setState(() { loading = true; error = null; });
     try {
-      await Supabase.instance.client.auth.signInWithOAuth(OAuthProvider.google, redirectTo: redirectUrl, authScreenLaunchMode: LaunchMode.externalApplication);
+      final launched = await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: redirectUrl,
+        authScreenLaunchMode: LaunchMode.platformDefault,
+      );
+      if (!launched && mounted) {
+        setState(() => error = 'صفحه ورود گوگل باز نشد. دوباره تلاش کن.');
+      }
     } on AuthException catch (e) {
       setState(() => error = e.message);
     } catch (_) {
