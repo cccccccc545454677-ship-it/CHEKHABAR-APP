@@ -65,7 +65,7 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
       if (idToken == null) {
         throw const AuthException('توکن ورود گوگل دریافت نشد.');
       }
-      const scopes = ['email', 'profile'];
+      const scopes = ['email'];
       final authorization = await googleUser.authorizationClient.authorizationForScopes(scopes) ??
           await googleUser.authorizationClient.authorizeScopes(scopes);
       await Supabase.instance.client.auth.signInWithIdToken(
