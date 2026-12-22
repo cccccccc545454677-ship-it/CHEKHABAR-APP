@@ -130,7 +130,7 @@ class _HomeShellState extends State<HomeShell> {
       debugPrint('Profile save failed: $e');
     }
   }
-  final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), CreatePostPage(), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
+  final pages = const [FeedPage(), DiscoverUsersPage(), CreatePostPage(), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
@@ -144,6 +144,172 @@ class _HomeShellState extends State<HomeShell> {
     ]),
   );
 }
+
+class DiscoverUsersPage extends StatefulWidget {
+  const DiscoverUsersPage({super.key});
+  @override
+  State<DiscoverUsersPage> createState() => _DiscoverUsersPageState();
+}
+
+class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
+  final searchController = TextEditingController();
+  List<Map<String, dynamic>> users = [];
+  Set<String> following = {};
+  Map<String, int> followerCounts = {};
+  Map<String, int> followingCounts = {};
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsers();
+  }
+
+  Future<void> _loadUsers() async {
+    final client = Supabase.instance.client;
+    final me = client.auth.currentUser;
+    if (me == null) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final rows = await client.from('profiles')
+          .select('id,full_name,avatar_url')
+          .neq('id', me.id)
+          .order('full_name');
+      final follows = await client.from('user_follows')
+          .select('following_id').eq('follower_id', me.id);
+      final allFollows = await client.from('user_follows')
+          .select('follower_id,following_id');
+      final myFollowing = <String>{};
+      for (final row in follows) {
+        myFollowing.add(row['following_id'].toString());
+      }
+      final followers = <String, int>{};
+      final followingTotals = <String, int>{};
+      for (final row in allFollows) {
+        final follower = row['follower_id'].toString();
+        final target = row['following_id'].toString();
+        followers[target] = (followers[target] ?? 0) + 1;
+        followingTotals[follower] = (followingTotals[follower] ?? 0) + 1;
+      }
+      if (!mounted) return;
+      setState(() {
+        users = List<Map<String, dynamic>>.from(rows);
+        following = myFollowing;
+        followerCounts = followers;
+        followingCounts = followingTotals;
+        loading = false;
+      });
+    } catch (e) {
+      debugPrint('Discover users failed: $e');
+      if (mounted) setState(() {
+        loading = false;
+        error = 'دریافت کاربران انجام نشد. اتصال اینترنت را بررسی کن.';
+      });
+    }
+  }
+
+  Future<void> _toggleFollow(String userId) async {
+    final client = Supabase.instance.client;
+    final me = client.auth.currentUser;
+    if (me == null || me.id == userId) return;
+    final wasFollowing = following.contains(userId);
+    setState(() {
+      if (wasFollowing) {
+        following.remove(userId);
+        followerCounts[userId] = (followerCounts[userId] ?? 1) - 1;
+      } else {
+        following.add(userId);
+        followerCounts[userId] = (followerCounts[userId] ?? 0) + 1;
+      }
+    });
+    try {
+      if (wasFollowing) {
+        await client.from('user_follows').delete()
+            .eq('follower_id', me.id).eq('following_id', userId);
+      } else {
+        await client.from('user_follows').insert({
+          'follower_id': me.id, 'following_id': userId
+        });
+      }
+    } catch (e) {
+      debugPrint('Follow update failed: $e');
+      await _loadUsers();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تغییر دنبال‌کردن انجام نشد. دوباره تلاش کن.')));
+    }
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = searchController.text.trim().toLowerCase();
+    final filtered = users.where((u) =>
+      (u['full_name'] ?? 'کاربر').toString().toLowerCase().contains(query)
+    ).toList();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(14),
+        child: TextField(
+          controller: searchController,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: 'جست‌وجوی نام کاربران...',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              onPressed: () { searchController.clear(); setState(() {}); },
+              icon: const Icon(Icons.close)),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+      ),
+      Expanded(child: RefreshIndicator(
+        onRefresh: _loadUsers,
+        child: loading
+          ? const Center(child: CircularProgressIndicator())
+          : error != null
+            ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center))])
+            : filtered.isEmpty
+              ? ListView(children: const [Padding(padding: EdgeInsets.all(28), child: Center(child: Text('کاربر دیگری برای نمایش پیدا نشد.')))])
+              : ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final user = filtered[index];
+                    final id = user['id'].toString();
+                    final name = (user['full_name'] ?? 'کاربر').toString();
+                    final avatar = user['avatar_url'] as String?;
+                    final isFollowing = following.contains(id);
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                        child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                      ),
+                      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text('دنبال‌کننده: ${followerCounts[id] ?? 0}  •  دنبال‌شونده: ${followingCounts[id] ?? 0}'),
+                      trailing: SizedBox(
+                        width: 112,
+                        child: isFollowing
+                          ? OutlinedButton(
+                              onPressed: () => _toggleFollow(id),
+                              child: const Text('دنبال می‌کنی'))
+                          : FilledButton(
+                              onPressed: () => _toggleFollow(id),
+                              child: const Text('دنبال کردن')),
+                      ),
+                    );
+                  },
+                ),
+      )),
+    ]);
+  }
+}
+
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
   @override
@@ -170,7 +336,7 @@ class _ProfilePageState extends State<ProfilePage> {
     email = user.email;
     try {
       final row = await Supabase.instance.client
-          .from('profiles').select().eq('id', user.id).maybeSingle();
+          .from('profiles').select('full_name,avatar_url').eq('id', user.id).maybeSingle();
       if (row != null) {
         fullName = row['full_name'] as String?;
         avatarUrl = row['avatar_url'] as String?;
