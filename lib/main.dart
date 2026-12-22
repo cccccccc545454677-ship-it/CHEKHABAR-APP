@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -192,6 +193,7 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
       final launched = await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'com.chekhabar.app://login-callback',
+        authScreenLaunchMode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {
         setState(() => error = 'صفحه ورود گوگل باز نشد. اینترنت را بررسی کن و دوباره تلاش کن.');
