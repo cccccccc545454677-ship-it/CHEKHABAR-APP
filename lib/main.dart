@@ -1131,11 +1131,25 @@ class FeedPage extends StatefulWidget {
 }
 class _FeedPageState extends State<FeedPage>{
  bool loading=true; List<Map<String,dynamic>> posts=[]; String? error;
+ final _postSearchController = TextEditingController();
+ @override void dispose(){_postSearchController.dispose();super.dispose();}
  @override void initState(){super.initState();_load();}
  Future<void> _load() async {
   try { final rows=await Supabase.instance.client.from('posts').select().order('created_at',ascending:false);
    if(mounted)setState(() { posts=List<Map<String,dynamic>>.from(rows); loading=false; error=null; });
   }catch(e){if(mounted)setState(() { loading=false; error='دریافت پست‌ها انجام نشد. اینترنت را بررسی کن.'; });}
+ }
+ List<Map<String,dynamic>> _filteredPosts(){
+  final query=_postSearchController.text.trim().toLowerCase();
+  if(query.isEmpty)return posts;
+  final normalized=query.startsWith('#')?query.substring(1):query;
+  return posts.where((post){
+   final content=(post['content']??'').toString().toLowerCase();
+   final author=(post['author_name']??'').toString().toLowerCase();
+   final tags=RegExp(r'#([\\p{L}\\p{N}_]+)',unicode:true)
+    .allMatches(content).map((m)=>m.group(1)!.toLowerCase()).toSet();
+   return content.contains(query)||author.contains(query)||tags.contains(normalized);
+  }).toList();
  }
  Future<void> _like(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
@@ -1168,10 +1182,29 @@ class _FeedPageState extends State<FeedPage>{
   const SizedBox(height:12),
   const StoriesStrip(),
   const SizedBox(height:14),
+  Padding(
+   padding: const EdgeInsets.only(bottom:12),
+   child: TextField(
+    controller:_postSearchController,
+    onChanged:(_)=>setState((){}),
+    decoration: InputDecoration(
+     hintText:'جست‌وجوی متن پست یا #هشتگ...',
+     prefixIcon:const Icon(Icons.search),
+     suffixIcon:IconButton(
+      tooltip:'پاک کردن جست‌وجو',
+      onPressed:(){_postSearchController.clear();setState((){});},
+      icon:const Icon(Icons.close),
+     ),
+     border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
+    ),
+   ),
+  ),
   if(loading)const Center(child:CircularProgressIndicator()),
   if(error!=null)Text(error!),
   if(!loading&&posts.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(24),child:Text('هنوز پستی منتشر نشده است. اولین پست را منتشر کن!'))),
-  ...posts.map((post)=>FutureBuilder<List<Map<String,dynamic>>>(
+  if(!loading&&posts.isNotEmpty&&_filteredPosts().isEmpty)
+   const Card(child:Padding(padding:EdgeInsets.all(24),child:Text('پستی با این عبارت یا هشتگ پیدا نشد.'))),
+  ..._filteredPosts().map((post)=>FutureBuilder<List<Map<String,dynamic>>>(
    future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
    builder:(ctx,s){final likes=s.data??[];final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
     return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
