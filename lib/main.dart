@@ -1260,11 +1260,23 @@ class _FeedPageState extends State<FeedPage>{
  Future<void> _load() async {
   try {
    final client=Supabase.instance.client;
-   final rows=await client.from('posts').select().order('created_at',ascending:false);
    final me=client.auth.currentUser;
+   final blockRows=me==null?[]:await client.from('user_blocks')
+       .select('blocker_id,blocked_id')
+       .or('blocker_id.eq.${me.id},blocked_id.eq.${me.id}');
+   final hiddenUsers=<String>{};
+   if(me!=null){
+    for(final b in blockRows){
+     final other=b['blocker_id'].toString()==me.id?b['blocked_id'].toString():b['blocker_id'].toString();
+     hiddenUsers.add(other);
+    }
+   }
+   final rows=await client.from('posts').select().order('created_at',ascending:false);
+   final visibleRows=List<Map<String,dynamic>>.from(rows)
+       .where((p)=>!hiddenUsers.contains(p['user_id'].toString())).toList();
    final savedRows=me==null?[]:await client.from('saved_posts').select('post_id').eq('user_id',me.id);
    if(mounted)setState(() {
-    posts=List<Map<String,dynamic>>.from(rows);
+    posts=visibleRows;
     savedPostIds=savedRows.map<String>((r)=>r['post_id'].toString()).toSet();
     loading=false; error=null;
    });
