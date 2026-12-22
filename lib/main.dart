@@ -323,6 +323,8 @@ class _ProfilePageState extends State<ProfilePage> {
   String? email;
   String? avatarUrl;
   String? error;
+  int followersCount = 0;
+  int followingCount = 0;
 
   @override
   void initState() {
@@ -345,10 +347,72 @@ class _ProfilePageState extends State<ProfilePage> {
             user.userMetadata?['name'] ?? user.email?.split('@').first ?? 'کاربر';
         avatarUrl = user.userMetadata?['avatar_url'] ?? user.userMetadata?['picture'];
       }
+      final client = Supabase.instance.client;
+      final followerRows = await client.from('user_follows').select('follower_id').eq('following_id', user.id);
+      final followingRows = await client.from('user_follows').select('following_id').eq('follower_id', user.id);
+      followersCount = followerRows.length;
+      followingCount = followingRows.length;
     } catch (e) {
       error = 'دریافت اطلاعات پروفایل انجام نشد. اینترنت را بررسی کن.';
     }
     if (mounted) setState(() => loading = false);
+  }
+
+
+  Future<void> _showFollowList({required bool showFollowers}) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * 0.65,
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: () async {
+              final client = Supabase.instance.client;
+              final relationRows = showFollowers
+                  ? await client.from('user_follows').select('follower_id').eq('following_id', user.id)
+                  : await client.from('user_follows').select('following_id').eq('follower_id', user.id);
+              final ids = relationRows.map((r) => (showFollowers ? r['follower_id'] : r['following_id']).toString()).toList();
+              if (ids.isEmpty) return <Map<String, dynamic>>[];
+              final profiles = await client.from('profiles')
+                  .select('id,full_name,avatar_url').inFilter('id', ids).order('full_name');
+              return List<Map<String, dynamic>>.from(profiles);
+            }(),
+            builder: (context, snapshot) {
+              final title = showFollowers ? 'دنبال‌کنندگان' : 'دنبال‌شوندگان';
+              if (snapshot.hasError) return const Center(child: Text('بارگذاری فهرست انجام نشد.'));
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final people = snapshot.data!;
+              return Column(children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                ),
+                Expanded(child: people.isEmpty
+                  ? const Center(child: Text('این فهرست هنوز خالی است.'))
+                  : ListView.separated(
+                      itemCount: people.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final person = people[index];
+                        final avatar = person['avatar_url'] as String?;
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                            child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                          ),
+                          title: Text((person['full_name'] ?? 'کاربر').toString()),
+                        );
+                      },
+                    )),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _saveProfile({String? name, String? avatar}) async {
@@ -474,6 +538,23 @@ class _ProfilePageState extends State<ProfilePage> {
                   const SizedBox(height: 6),
                   Text(email ?? '',
                       style: const TextStyle(color: Colors.black54)),
+                  const SizedBox(height: 22),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _ProfileStat(
+                        count: followersCount,
+                        label: 'دنبال‌کننده',
+                        onTap: () => _showFollowList(showFollowers: true),
+                      ),
+                      const SizedBox(width: 34),
+                      _ProfileStat(
+                        count: followingCount,
+                        label: 'دنبال‌شونده',
+                        onTap: () => _showFollowList(showFollowers: false),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
@@ -630,4 +711,24 @@ class SimplePage extends StatelessWidget {
     Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const SizedBox(height: 8),
     Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
   ])));
+}
+
+class _ProfileStat extends StatelessWidget {
+  final int count;
+  final String label;
+  final VoidCallback onTap;
+  const _ProfileStat({required this.count, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(12),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(children: [
+        Text('$count', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 3),
+        Text(label, style: const TextStyle(color: Colors.black54)),
+      ]),
+    ),
+  );
 }
