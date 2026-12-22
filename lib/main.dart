@@ -1695,6 +1695,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
   int posts = 0;
   int reports = 0;
   List<Map<String, dynamic>> recentReports = [];
+  List<Map<String, dynamic>> recentPosts = [];
   Set<String> adminBlockedUsers = {};
 
   bool get _isAdmin =>
@@ -1716,6 +1717,9 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
       final client = Supabase.instance.client;
       final memberRows = await client.from('profiles').select('id');
       final postRows = await client.from('posts').select('id');
+      final recentPostRows = await client.from('posts')
+          .select('id,user_id,author_name,content,image_url,video_url,created_at')
+          .order('created_at', ascending: false).limit(50);
       final reportRows = await client.from('user_reports')
           .select('id,reporter_id,reported_user_id,reason,details,status,created_at')
           .order('created_at', ascending: false).limit(30);
@@ -1725,6 +1729,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
         members = memberRows.length;
         posts = postRows.length;
         reports = reportRows.length;
+        recentPosts = List<Map<String, dynamic>>.from(recentPostRows);
         recentReports = List<Map<String, dynamic>>.from(reportRows);
         adminBlockedUsers = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
         loading = false;
@@ -1747,6 +1752,32 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
       debugPrint('Admin report status update failed: $e');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تغییر وضعیت گزارش انجام نشد.')));
+    }
+  }
+
+  Future<void> _deleteAdminPost(String postId) async {
+    if (!_isAdmin) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف پست'),
+        content: const Text('این پست از برنامه حذف شود؟ این کار برگشت‌پذیر نیست.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف پست')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.from('posts').delete().eq('id', postId);
+      await _loadDashboard();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('پست حذف شد.')));
+    } catch (e) {
+      debugPrint('Admin delete post failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حذف پست انجام نشد. دسترسی مدیر را بررسی کن.')));
     }
   }
 
@@ -1826,7 +1857,31 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                         Expanded(child: _AdminMetric(title: 'گزارش‌ها', count: reports, icon: Icons.flag_outlined)),
                       ]),
                       const SizedBox(height: 24),
-                      const Text('گزارش‌های اخیر', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const Text('مدیریت پست‌ها (۵۰ پست اخیر)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      if (recentPosts.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('هنوز پستی ثبت نشده است.'),
+                        ),
+                      ...recentPosts.map((post) => Card(
+                        child: ListTile(
+                          title: Text((post['author_name'] ?? 'کاربر').toString()),
+                          subtitle: Text(
+                            (post['content'] ?? '').toString().isEmpty
+                                ? 'پست رسانه‌ای'
+                                : (post['content'] ?? '').toString(),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'حذف پست',
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                            onPressed: () => _deleteAdminPost(post['id'].toString()),
+                          ),
+                        ),
+                      )),
+                      const SizedBox(height: 24),
+                      const Text('مدیریت گزارش‌ها', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       if (recentReports.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(20),
