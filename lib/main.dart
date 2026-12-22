@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -27,6 +28,9 @@ class CheKhabarApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'چه خبر؟', debugShowCheckedModeBanner: false,
+    locale: const Locale('fa', 'IR'),
+    supportedLocales: const [Locale('fa', 'IR')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
