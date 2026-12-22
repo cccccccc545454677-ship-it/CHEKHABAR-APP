@@ -135,7 +135,7 @@ class _HomeShellState extends State<HomeShell> {
   final pages = const [FeedPage(), DiscoverUsersPage(), CreatePostPage(), MessagesPage(), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
+    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'اعلان‌ها', onPressed: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage())); }, icon: const Icon(Icons.notifications_none)), IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
     body: pages[index],
     bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
       NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
@@ -326,6 +326,69 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
   }
 }
 
+
+class NotificationsPage extends StatefulWidget {
+ const NotificationsPage({super.key});
+ @override State<NotificationsPage> createState()=>_NotificationsPageState();
+}
+class _NotificationsPageState extends State<NotificationsPage> {
+ List<Map<String,dynamic>> items=[];
+ Map<String,String> actorNames={};
+ bool loading=true;
+ String? error;
+ RealtimeChannel? channel;
+ @override void initState(){super.initState();_load();_listen();}
+ void _listen(){
+  final me=Supabase.instance.client.auth.currentUser;
+  if(me==null)return;
+  channel=Supabase.instance.client.channel('notifications-${me.id}')
+   .onPostgresChanges(event:PostgresChangeEvent.insert,schema:'public',table:'notifications',
+    callback:(payload){if(mounted)_load();})
+   .subscribe();
+ }
+ Future<void> _load() async {
+  final c=Supabase.instance.client;final me=c.auth.currentUser;if(me==null)return;
+  if(mounted)setState(()=>{loading=true,error=null});
+  try{
+   final rows=await c.from('notifications').select().eq('recipient_id',me.id).order('created_at',ascending:false).limit(100);
+   final data=List<Map<String,dynamic>>.from(rows);
+   final ids=data.map((n)=>n['actor_id']).where((v)=>v!=null).map((v)=>v.toString()).toSet().toList();
+   final names=<String,String>{};
+   if(ids.isNotEmpty){
+    final profiles=await c.from('profiles').select('id,full_name').inFilter('id',ids);
+    for(final p in profiles){names[p['id'].toString()]=(p['full_name']??'کاربر').toString();}
+   }
+   if(mounted)setState(()=>{items=data,actorNames=names,loading=false});
+  }catch(e){debugPrint('Notifications load failed: $e');if(mounted)setState(()=>{loading=false,error='دریافت اعلان‌ها انجام نشد.'});}
+ }
+ Future<void> _markRead(Map<String,dynamic> item) async {
+  if(item['is_read']==true)return;
+  try{
+   await Supabase.instance.client.from('notifications').update({'is_read':true}).eq('id',item['id']).eq('recipient_id',Supabase.instance.client.auth.currentUser!.id);
+   if(mounted)setState(()=>item['is_read']=true);
+  }catch(e){debugPrint('Mark notification read failed: $e');}
+ }
+ @override void dispose(){if(channel!=null)Supabase.instance.client.removeChannel(channel!);super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(
+  appBar:AppBar(title:const Text('اعلان‌ها'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh),tooltip:'تازه‌سازی')]),
+  body:RefreshIndicator(onRefresh:_load,child:loading?const Center(child:CircularProgressIndicator())
+   :error!=null?ListView(children:[Padding(padding:const EdgeInsets.all(24),child:Text(error!,textAlign:TextAlign.center))])
+   :items.isEmpty?ListView(children:const [Padding(padding:EdgeInsets.all(28),child:Center(child:Text('هنوز اعلانی نداری.')))])
+   :ListView.separated(itemCount:items.length,separatorBuilder:(_,__)=>const Divider(height:1),
+    itemBuilder:(context,index){
+     final n=items[index];final actor=n['actor_id']?.toString();final name=actorNames[actor]??'یک کاربر';
+     final type=n['type']=='like'?'پسندیدن':n['type']=='comment'?'نظر جدید':'دنبال‌کننده جدید';
+     return ListTile(
+      leading:CircleAvatar(backgroundColor:n['is_read']==true?Colors.grey.shade200:Colors.blue.shade100,
+       child:Icon(n['type']=='like'?Icons.favorite_border:n['type']=='comment'?Icons.mode_comment_outlined:Icons.person_add_alt_1)),
+      title:Text('$name — $type',style:TextStyle(fontWeight:n['is_read']==true?FontWeight.normal:FontWeight.bold)),
+      subtitle:Text(n['message']??''),
+      trailing:n['is_read']==true?null:const Icon(Icons.circle,size:9,color:Colors.blue),
+      onTap:()=>_markRead(n),
+     );
+    }))
+ );
+}
 
 class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key});
