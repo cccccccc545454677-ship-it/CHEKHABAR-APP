@@ -1521,7 +1521,7 @@ class _FeedPageState extends State<FeedPage>{
    future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
    builder:(ctx,s){final likes=s.data??[];final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
     return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??''),trailing:post['user_id']==Supabase.instance.client.auth.currentUser?.id?PopupMenuButton<String>(tooltip:'مدیریت پست',onSelected:(v){if(v=='edit')_editPost(post);if(v=='delete')_deletePost(post);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:ListTile(dense:true leading:Icon(Icons.edit_outlined),title:Text('ویرایش پست'))),PopupMenuItem(value:'delete',child:ListTile(dense:true leading:Icon(Icons.delete_outline,color:Colors.red),title:Text('حذف پست')))]):null),
+     ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??''),trailing:post['user_id']==Supabase.instance.client.auth.currentUser?.id?PopupMenuButton<String>(tooltip:'مدیریت پست',onSelected:(v){if(v=='edit')_editPost(post);if(v=='delete')_deletePost(post);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:ListTile(dense:true,leading:Icon(Icons.edit_outlined),title:Text('ویرایش پست'))),PopupMenuItem(value:'delete',child:ListTile(dense:true leading:Icon(Icons.delete_outline,color:Colors.red),title:Text('حذف پست')))]):null),
      if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
      if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
      if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
@@ -1536,7 +1536,7 @@ class _FeedPageState extends State<FeedPage>{
       const SizedBox(width:8),IconButton(tooltip:'اشتراک‌گذاری پست',onPressed:()=>_sharePost(post),icon:const Icon(Icons.share_outlined)),const SizedBox(width:12)
      ])
     ]));
-   })
+   }))
  ]));
 }
 
