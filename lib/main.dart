@@ -1191,6 +1191,19 @@ class _ProfilePageState extends State<ProfilePage> {
                       label: const Text('ویرایش نام'),
                     ),
                   ),
+                  if ((Supabase.instance.client.auth.currentUser?.appMetadata['role'] ?? '') == 'admin') ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const AdminPanelPage()),
+                        ),
+                        icon: const Icon(Icons.admin_panel_settings_outlined),
+                        label: const Text('پنل مدیریت'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (saving) ...[
                     const SizedBox(height: 14),
                     const CircularProgressIndicator(),
@@ -1661,3 +1674,181 @@ class _ProfileStat extends StatelessWidget {
     ),
   );
 }
+
+
+class AdminPanelPage extends StatefulWidget {
+  const AdminPanelPage({super.key});
+  @override
+  State<AdminPanelPage> createState() => _AdminPanelPageState();
+}
+
+class _AdminPanelPageState extends State<AdminPanelPage> {
+  bool loading = true;
+  String? error;
+  int members = 0;
+  int posts = 0;
+  int reports = 0;
+  List<Map<String, dynamic>> recentReports = [];
+
+  bool get _isAdmin =>
+      (Supabase.instance.client.auth.currentUser?.appMetadata['role'] ?? '') == 'admin';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    if (!_isAdmin) {
+      setState(() { loading = false; error = 'دسترسی مدیر اصلی لازم است.'; });
+      return;
+    }
+    setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final memberRows = await client.from('profiles').select('id');
+      final postRows = await client.from('posts').select('id');
+      final reportRows = await client.from('user_reports')
+          .select('id,reporter_id,reported_user_id,reason,details,status,created_at')
+          .order('created_at', ascending: false).limit(30);
+      if (!mounted) return;
+      setState(() {
+        members = memberRows.length;
+        posts = postRows.length;
+        reports = reportRows.length;
+        recentReports = List<Map<String, dynamic>>.from(reportRows);
+        loading = false;
+      });
+    } catch (e) {
+      debugPrint('Admin dashboard load failed: $e');
+      if (mounted) setState(() {
+        loading = false;
+        error = 'اطلاعات پنل دریافت نشد. دسترسی مدیر و اتصال را بررسی کن.';
+      });
+    }
+  }
+
+  Future<void> _changeReportStatus(String id, String status) async {
+    try {
+      await Supabase.instance.client.from('user_reports')
+          .update({'status': status}).eq('id', id);
+      await _loadDashboard();
+    } catch (e) {
+      debugPrint('Admin report status update failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تغییر وضعیت گزارش انجام نشد.')));
+    }
+  }
+
+  String _reasonLabel(String value) {
+    const labels = {
+      'spam': 'هرزنامه و تبلیغات',
+      'harassment': 'آزار و اذیت',
+      'hate': 'توهین و نفرت‌پراکنی',
+      'impersonation': 'جعل هویت',
+      'inappropriate': 'محتوای نامناسب',
+      'other': 'سایر موارد',
+    };
+    return labels[value] ?? value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('پنل مدیریت')),
+        body: const Center(child: Text('این بخش فقط برای مدیر اصلی است.')),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('پنل مدیریت'),
+        actions: [IconButton(onPressed: _loadDashboard, icon: const Icon(Icons.refresh))],
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : error != null
+              ? Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(error!, textAlign: TextAlign.center),
+                ))
+              : RefreshIndicator(
+                  onRefresh: _loadDashboard,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      const Text('خلاصه برنامه', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(child: _AdminMetric(title: 'اعضا', count: members, icon: Icons.people_outline)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _AdminMetric(title: 'پست‌ها', count: posts, icon: Icons.article_outlined)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _AdminMetric(title: 'گزارش‌ها', count: reports, icon: Icons.flag_outlined)),
+                      ]),
+                      const SizedBox(height: 24),
+                      const Text('گزارش‌های اخیر', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      if (recentReports.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('گزارشی ثبت نشده است.'),
+                        ),
+                      ...recentReports.map((report) => Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('دلیل: ${_reasonLabel(report['reason'].toString())}',
+                                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              Text('شناسه کاربر گزارش‌شده: ${report['reported_user_id']}'),
+                              if ((report['details'] ?? '').toString().isNotEmpty)
+                                Text('توضیحات: ${report['details']}'),
+                              Text('وضعیت: ${report['status']}'),
+                              const SizedBox(height: 8),
+                              Wrap(spacing: 8, children: [
+                                OutlinedButton(
+                                  onPressed: () => _changeReportStatus(report['id'].toString(), 'reviewing'),
+                                  child: const Text('در حال بررسی'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _changeReportStatus(report['id'].toString(), 'resolved'),
+                                  child: const Text('رسیدگی شد'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _changeReportStatus(report['id'].toString(), 'rejected'),
+                                  child: const Text('رد گزارش'),
+                                ),
+                              ]),
+                            ],
+                          ),
+                        ),
+                      )),
+                    ],
+                  ),
+                ),
+    );
+  }
+}
+
+class _AdminMetric extends StatelessWidget {
+  final String title;
+  final int count;
+  final IconData icon;
+  const _AdminMetric({required this.title, required this.count, required this.icon});
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      child: Column(children: [
+        Icon(icon, size: 25),
+        const SizedBox(height: 8),
+        Text(count.toString(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        Text(title, style: const TextStyle(fontSize: 12)),
+      ]),
+    ),
+  );
+}
+
