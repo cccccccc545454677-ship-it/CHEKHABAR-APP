@@ -224,8 +224,8 @@ class _FeedPageState extends State<FeedPage>{
  @override void initState(){super.initState();_load();}
  Future<void> _load() async {
   try { final rows=await Supabase.instance.client.from('posts').select().order('created_at',ascending:false);
-   if(mounted)setState(()=>{posts=List<Map<String,dynamic>>.from(rows),loading=false,error=null});
-  }catch(e){if(mounted)setState(()=>{loading=false,error='دریافت پست‌ها انجام نشد. اینترنت را بررسی کن.'});}
+   if(mounted)setState(() { posts=List<Map<String,dynamic>>.from(rows); loading=false; error=null; });
+  }catch(e){if(mounted)setState(() { loading=false; error='دریافت پست‌ها انجام نشد. اینترنت را بررسی کن.'; });}
  }
  Future<void> _like(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
