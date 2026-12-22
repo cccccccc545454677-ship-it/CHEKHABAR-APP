@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
+import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1045,18 +1046,69 @@ class _StoriesStripState extends State<StoriesStrip> {
   ]));
  }
 }
+
 class StoryViewerPage extends StatefulWidget {
  final List<Map<String,dynamic>> stories;final String userName;
  const StoryViewerPage({super.key,required this.stories,required this.userName});
  @override State<StoryViewerPage> createState()=>_StoryViewerPageState();
 }
 class _StoryViewerPageState extends State<StoryViewerPage> {
- int index=0;VideoPlayerController? video;
- @override void initState(){super.initState();_prepareVideo();}
- Future<void> _prepareVideo() async {final item=widget.stories[index];if(item['media_type']=='video'){final c=VideoPlayerController.networkUrl(Uri.parse(item['media_url'].toString()));video=c;try{await c.initialize();if(mounted){setState((){});c.play();}}catch(e){debugPrint('Story video failed: $e');}}}
- Future<void> _next() async {await video?.dispose();video=null;if(index+1>=widget.stories.length){if(mounted)Navigator.pop(context);return;}setState(()=>index++);_prepareVideo();}
- @override void dispose(){video?.dispose();super.dispose();}
- @override Widget build(BuildContext context){final item=widget.stories[index];return Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,foregroundColor:Colors.white,title:Text(widget.userName)),body:GestureDetector(onTap:_next,child:Center(child:item['media_type']=='video'?(video!=null&&video!.value.isInitialized?AspectRatio(aspectRatio:video!.value.aspectRatio,child:VideoPlayer(video!)):const CircularProgressIndicator()):Image.network(item['media_url'].toString(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('نمایش داستان ممکن نیست.',style:TextStyle(color:Colors.white))))));}
+ int index=0;
+ VideoPlayerController? video;
+ Timer? timer;
+ @override void initState(){super.initState();_showCurrent();}
+ void _showCurrent(){
+  timer?.cancel();
+  video?.removeListener(_videoListener);
+  video?.dispose();video=null;
+  final item=widget.stories[index];
+  if(item['media_type']=='video'){
+   final c=VideoPlayerController.networkUrl(Uri.parse(item['media_url'].toString()));
+   video=c;
+   c.addListener(_videoListener);
+   c.initialize().then((_){if(mounted){setState((){});c.play();}}).catchError((e){debugPrint('Story video failed: $e');});
+  }else{
+   timer=Timer(const Duration(seconds:5),_next);
+  }
+  if(mounted)setState((){});
+ }
+ void _videoListener(){
+  final c=video;
+  if(c!=null&&c.value.isInitialized&&c.value.duration>Duration.zero&&c.value.position>=c.value.duration){
+   _next();
+  }
+ }
+ Future<void> _next() async {
+  if(index+1>=widget.stories.length){if(mounted)Navigator.pop(context);return;}
+  setState(()=>index++);
+  _showCurrent();
+ }
+ Future<void> _previous() async {
+  if(index==0)return;
+  setState(()=>index--);
+  _showCurrent();
+ }
+ @override void dispose(){timer?.cancel();video?.removeListener(_videoListener);video?.dispose();super.dispose();}
+ @override Widget build(BuildContext context){
+  final item=widget.stories[index];
+  final current=video;
+  return Scaffold(
+   backgroundColor:Colors.black,
+   appBar:AppBar(backgroundColor:Colors.black,foregroundColor:Colors.white,title:Text(widget.userName)),
+   body:Stack(children:[
+    Positioned.fill(child:Center(child:item['media_type']=='video'
+     ?(current!=null&&current.value.isInitialized
+       ?AspectRatio(aspectRatio:current.value.aspectRatio,child:VideoPlayer(current))
+       :const CircularProgressIndicator())
+     :Image.network(item['media_url'].toString(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('نمایش داستان ممکن نیست.',style:TextStyle(color:Colors.white))))),
+    Positioned.fill(child:Row(children:[
+     Expanded(child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:_previous)),
+     Expanded(child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:_next)),
+    ])),
+    Positioned(top:12,left:12,right:12,child:Row(children:List.generate(widget.stories.length,(i)=>Expanded(child:Container(height:3,margin:const EdgeInsets.symmetric(horizontal:2),decoration:BoxDecoration(color:i<=index?Colors.white:Colors.white38,borderRadius:BorderRadius.circular(4))))))),
+   ]),
+  );
+ }
 }
 
 class FeedPage extends StatefulWidget {
