@@ -2067,13 +2067,30 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                           child: Text('هنوز پستی ثبت نشده است.'),
                         ),
                       ...recentPosts.map((post) => Card(
+                        elevation: 0.8,
+                        margin: const EdgeInsets.symmetric(vertical: 5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                          side: BorderSide(color: Colors.blueGrey.shade50),
+                        ),
                         child: ListTile(
-                          title: Text((post['author_name'] ?? 'کاربر').toString()),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                          leading: CircleAvatar(
+                            backgroundColor: const Color(0xFFEAF3FC),
+                            child: Icon(
+                              post['video_url'] != null ? Icons.play_circle_outline
+                                  : post['image_url'] != null ? Icons.image_outlined
+                                  : Icons.article_outlined,
+                              color: const Color(0xFF1769AA),
+                            ),
+                          ),
+                          title: Text((post['author_name'] ?? 'کاربر').toString(),
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(
                             (post['content'] ?? '').toString().isEmpty
                                 ? 'پست رسانه‌ای'
                                 : (post['content'] ?? '').toString(),
-                            maxLines: 3,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: IconButton(
@@ -2091,8 +2108,14 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                           child: Text('گزارشی ثبت نشده است.'),
                         ),
                       ...recentReports.map((report) => Card(
+                        elevation: 0.8,
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                          side: BorderSide(color: Colors.blueGrey.shade50),
+                        ),
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
