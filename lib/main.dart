@@ -149,71 +149,187 @@ class ProfilePage extends StatefulWidget {
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
+
 class _ProfilePageState extends State<ProfilePage> {
   bool loading = true;
+  bool saving = false;
   String? fullName;
   String? email;
   String? avatarUrl;
   String? error;
+
   @override
   void initState() {
     super.initState();
     _loadProfile();
   }
+
   Future<void> _loadProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
     email = user.email;
     try {
-      final row = await Supabase.instance.client.from('profiles').select().eq('id', user.id).maybeSingle();
+      final row = await Supabase.instance.client
+          .from('profiles').select().eq('id', user.id).maybeSingle();
       if (row != null) {
         fullName = row['full_name'] as String?;
         avatarUrl = row['avatar_url'] as String?;
+      } else {
+        fullName = user.userMetadata?['full_name'] ??
+            user.userMetadata?['name'] ?? user.email?.split('@').first ?? 'کاربر';
+        avatarUrl = user.userMetadata?['avatar_url'] ?? user.userMetadata?['picture'];
       }
     } catch (e) {
-      error = 'جدول اطلاعات کاربران هنوز در پایگاه داده ساخته نشده است.';
+      error = 'دریافت اطلاعات پروفایل انجام نشد. اینترنت را بررسی کن.';
     }
     if (mounted) setState(() => loading = false);
   }
-  Future<void> _editName() async {
-    final controller = TextEditingController(text: fullName ?? '');
-    final value = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: const Text('ویرایش نام'),
-      content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'نام نمایشی')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('ذخیره')),
-      ],
-    ));
-    if (value == null || value.isEmpty) return;
+
+  Future<void> _saveProfile({String? name, String? avatar}) async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
+    setState(() { saving = true; error = null; });
     try {
+      final newName = name ?? fullName ?? 'کاربر';
+      final newAvatar = avatar ?? avatarUrl;
       await Supabase.instance.client.from('profiles').upsert({
-        'id': user.id, 'email': user.email, 'full_name': value,
-        'avatar_url': avatarUrl, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+        'id': user.id,
+        'email': user.email,
+        'full_name': newName,
+        'avatar_url': newAvatar,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
-      if (mounted) setState(() { fullName = value; error = null; });
+      if (mounted) setState(() { fullName = newName; avatarUrl = newAvatar; });
     } catch (e) {
-      if (mounted) setState(() => error = 'ذخیره انجام نشد؛ ابتدا جدول کاربران را در Supabase بساز.');
+      debugPrint('Profile update failed: $e');
+      if (mounted) setState(() => error = 'ذخیره انجام نشد. دوباره تلاش کن.');
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
+
+  Future<void> _editName() async {
+    final controller = TextEditingController(text: fullName ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('ویرایش نام'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(labelText: 'نام نمایشی'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context),
+              child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('ذخیره')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.trim().isEmpty) return;
+    await _saveProfile(name: value.trim());
+  }
+
+  Future<void> _changeAvatar() async {
+    if (saving) return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 85, maxWidth: 1200);
+      if (picked == null) return;
+      setState(() { saving = true; error = null; });
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) {
+        throw Exception('حجم عکس باید کمتر از ۸ مگابایت باشد.');
+      }
+      final ext = picked.name.split('.').last.toLowerCase();
+      final safeExt = ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
+      final path = '${user.id}/avatar_${DateTime.now().microsecondsSinceEpoch}.$safeExt';
+      await Supabase.instance.client.storage.from('posts').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(
+          contentType: picked.mimeType ?? 'image/jpeg', upsert: false));
+      final url = Supabase.instance.client.storage.from('posts').getPublicUrl(path);
+      await Supabase.instance.client.from('profiles').upsert({
+        'id': user.id,
+        'email': user.email,
+        'full_name': fullName ?? user.email?.split('@').first ?? 'کاربر',
+        'avatar_url': url,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      if (mounted) setState(() { avatarUrl = url; saving = false; });
+    } catch (e) {
+      debugPrint('Avatar update failed: $e');
+      if (mounted) setState(() {
+        saving = false;
+        error = e.toString().contains('۸ مگابایت')
+            ? 'حجم عکس باید کمتر از ۸ مگابایت باشد.'
+            : 'تغییر عکس انجام نشد. دوباره تلاش کن.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = fullName ?? 'کاربر';
-    return Center(child: loading ? const CircularProgressIndicator() : SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        CircleAvatar(radius: 48, backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null, child: avatarUrl == null ? const Icon(Icons.person, size: 48) : null),
-        const SizedBox(height: 14),
-        Text(name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Text(email ?? '', style: const TextStyle(color: Colors.black54)),
-        const SizedBox(height: 18),
-        FilledButton.icon(onPressed: _editName, icon: const Icon(Icons.edit), label: const Text('ویرایش نام')),
-        if (error != null) ...[const SizedBox(height: 16), Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red))],
-      ]),
-    ));
+    return Center(
+      child: loading
+          ? const CircularProgressIndicator()
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CircleAvatar(
+                        key: ValueKey(avatarUrl),
+                        radius: 54,
+                        backgroundImage: avatarUrl != null
+                            ? NetworkImage(avatarUrl!) : null,
+                        child: avatarUrl == null
+                            ? const Icon(Icons.person, size: 54) : null,
+                      ),
+                      IconButton.filled(
+                        tooltip: 'تغییر عکس پروفایل',
+                        onPressed: saving ? null : _changeAvatar,
+                        icon: const Icon(Icons.camera_alt),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(name, style: const TextStyle(
+                      fontSize: 21, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text(email ?? '',
+                      style: const TextStyle(color: Colors.black54)),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: saving ? null : _editName,
+                      icon: const Icon(Icons.edit),
+                      label: const Text('ویرایش نام'),
+                    ),
+                  ),
+                  if (saving) ...[
+                    const SizedBox(height: 14),
+                    const CircularProgressIndicator(),
+                  ],
+                  if (error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(error!, textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.red)),
+                  ],
+                ],
+              ),
+            ),
+    );
   }
 }
 class FeedPage extends StatefulWidget {
