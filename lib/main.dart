@@ -979,6 +979,86 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 }
+
+class StoriesStrip extends StatefulWidget {
+ const StoriesStrip({super.key});
+ @override State<StoriesStrip> createState()=>_StoriesStripState();
+}
+class _StoriesStripState extends State<StoriesStrip> {
+ List<Map<String,dynamic>> stories=[];
+ Map<String,Map<String,dynamic>> people={};
+ bool loading=true;
+ bool uploading=false;
+ @override void initState(){super.initState();_load();}
+ Future<void> _load() async {
+  try {
+   final c=Supabase.instance.client;
+   final rows=await c.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at').gt('expires_at',DateTime.now().toUtc().toIso8601String()).order('created_at');
+   final data=List<Map<String,dynamic>>.from(rows);
+   final ids=data.map((r)=>r['user_id'].toString()).toSet().toList();
+   final profiles=<String,Map<String,dynamic>>{};
+   if(ids.isNotEmpty){final ps=await c.from('profiles').select('id,full_name,avatar_url').inFilter('id',ids);for(final p in ps){profiles[p['id'].toString()]=Map<String,dynamic>.from(p);}}
+   if(mounted)setState(()=>{stories=data,people=profiles,loading=false});
+  }catch(e){debugPrint('Load stories failed: $e');if(mounted)setState(()=>loading=false);}
+ }
+ Future<void> _addStory({required bool video}) async {
+  if(uploading)return;
+  try {
+   final picker=ImagePicker();
+   final file=video?await picker.pickVideo(source:ImageSource.gallery,maxDuration:const Duration(seconds:60)):await picker.pickImage(source:ImageSource.gallery,imageQuality:85,maxWidth:1600);
+   if(file==null)return;
+   final bytes=await file.readAsBytes();
+   if(bytes.length>50*1024*1024){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('حجم فایل باید کمتر از ۵۰ مگابایت باشد.')));return;}
+   final user=Supabase.instance.client.auth.currentUser;if(user==null)return;
+   setState(()=>uploading=true);
+   final ext=file.name.contains('.')?file.name.split('.').last.toLowerCase():(video?'mp4':'jpg');
+   final path='${user.id}/${DateTime.now().microsecondsSinceEpoch}.$ext';
+   await Supabase.instance.client.storage.from('stories').uploadBinary(path,bytes,fileOptions:FileOptions(contentType:file.mimeType??(video?'video/mp4':'image/jpeg')));
+   await Supabase.instance.client.from('stories').insert({'user_id':user.id,'media_path':path,'media_type':video?'video':'image','expires_at':DateTime.now().toUtc().add(const Duration(hours:24)).toIso8601String()});
+   await _load();
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('داستان تا ۲۴ ساعت منتشر شد.')));
+  }catch(e){debugPrint('Add story failed: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('انتشار داستان انجام نشد. دوباره تلاش کن.')));}
+  finally{if(mounted)setState(()=>uploading=false);}
+ }
+ Future<void> _openStories(String userId) async {
+  final list=stories.where((r)=>r['user_id'].toString()==userId).toList();
+  final ready=<Map<String,dynamic>>[];
+  for(final row in list){try{final url=await Supabase.instance.client.storage.from('stories').createSignedUrl(row['media_path'].toString(),3600);ready.add({...row,'media_url':url});}catch(e){debugPrint('Story URL failed: $e');}}
+  if(!mounted||ready.isEmpty)return;
+  await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>StoryViewerPage(stories:ready,userName:(people[userId]?['full_name']??'کاربر').toString())));
+ }
+ @override Widget build(BuildContext context){
+  final me=Supabase.instance.client.auth.currentUser?.id;
+  final groups=<String>[];for(final row in stories){final id=row['user_id'].toString();if(!groups.contains(id))groups.add(id);}
+  return SizedBox(height:96,child:loading?const Center(child:SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2))):ListView(scrollDirection:Axis.horizontal,children:[
+   GestureDetector(onTap:uploading?null:()=>showModalBottomSheet(context:context,builder:(ctx)=>SafeArea(child:Wrap(children:[
+    ListTile(leading:const Icon(Icons.photo),title:const Text('انتخاب عکس'),onTap:(){Navigator.pop(ctx);_addStory(video:false);}),
+    ListTile(leading:const Icon(Icons.video_library),title:const Text('انتخاب ویدئو'),onTap:(){Navigator.pop(ctx);_addStory(video:true);}),
+   ]))),child:SizedBox(width:76,child:Column(children:[
+    CircleAvatar(radius:29,backgroundColor:const Color(0xFFE1ECF7),child:uploading?const CircularProgressIndicator():const Icon(Icons.add,color:Color(0xFF1769AA))),
+    const SizedBox(height:5),const Text('داستان شما',style:TextStyle(fontSize:11)),
+   ]))),
+   ...groups.map((id){final profile=people[id]??{};final avatar=profile['avatar_url'] as String?;final name=(profile['full_name']??'کاربر').toString();return GestureDetector(onTap:()=>_openStories(id),child:SizedBox(width:76,child:Column(children:[
+    Container(padding:const EdgeInsets.all(2),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:Colors.blue,width:2)),child:CircleAvatar(radius:27,backgroundImage:avatar!=null&&avatar.isNotEmpty?NetworkImage(avatar):null,child:avatar==null||avatar.isEmpty?const Icon(Icons.person):null)),
+    const SizedBox(height:5),Text(id==me?'داستان شما':name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11)),
+   ])));}),
+  ]));
+ }
+}
+class StoryViewerPage extends StatefulWidget {
+ final List<Map<String,dynamic>> stories;final String userName;
+ const StoryViewerPage({super.key,required this.stories,required this.userName});
+ @override State<StoryViewerPage> createState()=>_StoryViewerPageState();
+}
+class _StoryViewerPageState extends State<StoryViewerPage> {
+ int index=0;VideoPlayerController? video;
+ @override void initState(){super.initState();_prepareVideo();}
+ Future<void> _prepareVideo() async {final item=widget.stories[index];if(item['media_type']=='video'){final c=VideoPlayerController.networkUrl(Uri.parse(item['media_url'].toString()));video=c;try{await c.initialize();if(mounted){setState((){});c.play();}}catch(e){debugPrint('Story video failed: $e');}}}
+ Future<void> _next() async {await video?.dispose();video=null;if(index+1>=widget.stories.length){if(mounted)Navigator.pop(context);return;}setState(()=>index++);_prepareVideo();}
+ @override void dispose(){video?.dispose();super.dispose();}
+ @override Widget build(BuildContext context){final item=widget.stories[index];return Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,foregroundColor:Colors.white,title:Text(widget.userName)),body:GestureDetector(onTap:_next,child:Center(child:item['media_type']=='video'?(video!=null&&video!.value.isInitialized?AspectRatio(aspectRatio:video!.value.aspectRatio,child:VideoPlayer(video!)):const CircularProgressIndicator()):Image.network(item['media_url'].toString(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('نمایش داستان ممکن نیست.',style:TextStyle(color:Colors.white))))));}
+}
+
 class FeedPage extends StatefulWidget {
  const FeedPage({super.key});
  @override State<FeedPage> createState()=>_FeedPageState();
@@ -1018,8 +1098,9 @@ class _FeedPageState extends State<FeedPage>{
   ctl.dispose();
  }
  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(12),children:[
-  const Text('داستان‌ها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:12),
-  SizedBox(height:92,child:ListView(scrollDirection:Axis.horizontal,children:const[StoryChip(label:'داستان شما',add:true),StoryChip(label:'دوست ۱'),StoryChip(label:'دوست ۲')])),
+  const Align(alignment:Alignment.centerRight,child:Text('داستان‌ها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+  const SizedBox(height:12),
+  const StoriesStrip(),
   const SizedBox(height:14),
   if(loading)const Center(child:CircularProgressIndicator()),
   if(error!=null)Text(error!),
