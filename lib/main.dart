@@ -536,8 +536,9 @@ class _DirectChatPageState extends State<DirectChatPage> {
       final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (video ? 'mp4' : 'jpg');
       final path = '${me.id}/${widget.userId}/${DateTime.now().microsecondsSinceEpoch}.$extension';
       setState(() => sending = true);
-      await Supabase.instance.client.storage.from('private-messages').upload(
-        path, file,
+      final fileBytes = await file.readAsBytes();
+      await Supabase.instance.client.storage.from('private-messages').uploadBinary(
+        path, fileBytes,
         fileOptions: FileOptions(
           contentType: file.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),
           upsert: false,
