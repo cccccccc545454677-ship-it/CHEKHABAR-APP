@@ -183,6 +183,8 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
           .select('following_id').eq('follower_id', me.id);
       final blockRows = await client.from('user_blocks')
           .select('blocked_id').eq('blocker_id', me.id);
+      final adminBlockRows = await client.from('admin_user_blocks').select('blocked_user_id');
+      final adminBlocked = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
       final allFollows = await client.from('user_follows')
           .select('follower_id,following_id');
       final myFollowing = <String>{};
@@ -199,7 +201,8 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
       }
       if (!mounted) return;
       setState(() {
-        users = List<Map<String, dynamic>>.from(rows);
+        users = List<Map<String, dynamic>>.from(rows)
+            .where((u) => !adminBlocked.contains(u['id'].toString())).toList();
         following = myFollowing;
         blockedUsers = blockRows.map<String>((r) => r['blocked_id'].toString()).toSet();
         followerCounts = followers;
@@ -1374,9 +1377,12 @@ class _FeedPageState extends State<FeedPage>{
      hiddenUsers.add(other);
     }
    }
+   final adminBlockRows=await client.from('admin_user_blocks').select('blocked_user_id');
+   final adminBlocked=adminBlockRows.map<String>((r)=>r['blocked_user_id'].toString()).toSet();
    final rows=await client.from('posts').select().order('created_at',ascending:false);
    final visibleRows=List<Map<String,dynamic>>.from(rows)
-       .where((p)=>!hiddenUsers.contains(p['user_id'].toString())).toList();
+       .where((p)=>!hiddenUsers.contains(p['user_id'].toString()) &&
+                    !adminBlocked.contains(p['user_id'].toString())).toList();
    final savedRows=me==null?[]:await client.from('saved_posts').select('post_id').eq('user_id',me.id);
    if(mounted)setState(() {
     posts=visibleRows;
@@ -1689,6 +1695,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
   int posts = 0;
   int reports = 0;
   List<Map<String, dynamic>> recentReports = [];
+  Set<String> adminBlockedUsers = {};
 
   bool get _isAdmin =>
       (Supabase.instance.client.auth.currentUser?.appMetadata['role'] ?? '') == 'admin';
@@ -1712,12 +1719,14 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
       final reportRows = await client.from('user_reports')
           .select('id,reporter_id,reported_user_id,reason,details,status,created_at')
           .order('created_at', ascending: false).limit(30);
+      final adminBlockRows = await client.from('admin_user_blocks').select('blocked_user_id');
       if (!mounted) return;
       setState(() {
         members = memberRows.length;
         posts = postRows.length;
         reports = reportRows.length;
         recentReports = List<Map<String, dynamic>>.from(reportRows);
+        adminBlockedUsers = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
         loading = false;
       });
     } catch (e) {
@@ -1738,6 +1747,35 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
       debugPrint('Admin report status update failed: $e');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تغییر وضعیت گزارش انجام نشد.')));
+    }
+  }
+
+  Future<void> _toggleAdminBlock(String userId, String reason) async {
+    if (!_isAdmin) return;
+    if (userId == Supabase.instance.client.auth.currentUser?.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('نمی‌توانی حساب مدیر اصلی را محدود کنی.')));
+      return;
+    }
+    final wasBlocked = adminBlockedUsers.contains(userId);
+    try {
+      if (wasBlocked) {
+        await Supabase.instance.client.from('admin_user_blocks')
+            .delete().eq('blocked_user_id', userId);
+      } else {
+        await Supabase.instance.client.from('admin_user_blocks').insert({
+          'blocked_user_id': userId,
+          'admin_id': Supabase.instance.client.auth.currentUser!.id,
+          'reason': reason,
+        });
+      }
+      await _loadDashboard();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(wasBlocked ? 'محدودیت کاربر برداشته شد.' : 'نمایش محتوای این کاربر محدود شد.')));
+    } catch (e) {
+      debugPrint('Admin user moderation failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تغییر وضعیت کاربر انجام نشد.')));
     }
   }
 
@@ -1807,6 +1845,17 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                               if ((report['details'] ?? '').toString().isNotEmpty)
                                 Text('توضیحات: ${report['details']}'),
                               Text('وضعیت: ${report['status']}'),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                onPressed: () => _toggleAdminBlock(
+                                  report['reported_user_id'].toString(),
+                                  'رسیدگی به گزارش: ${_reasonLabel(report['reason'].toString())}',
+                                ),
+                                icon: Icon(adminBlockedUsers.contains(report['reported_user_id'].toString())
+                                    ? Icons.lock_open : Icons.block),
+                                label: Text(adminBlockedUsers.contains(report['reported_user_id'].toString())
+                                    ? 'برداشتن محدودیت کاربر' : 'محدود کردن نمایش کاربر'),
+                              ),
                               const SizedBox(height: 8),
                               Wrap(spacing: 8, children: [
                                 OutlinedButton(
