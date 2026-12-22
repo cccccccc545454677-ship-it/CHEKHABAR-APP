@@ -1131,12 +1131,21 @@ class FeedPage extends StatefulWidget {
 }
 class _FeedPageState extends State<FeedPage>{
  bool loading=true; List<Map<String,dynamic>> posts=[]; String? error;
+ Set<String> savedPostIds={};
  final _postSearchController = TextEditingController();
  @override void dispose(){_postSearchController.dispose();super.dispose();}
  @override void initState(){super.initState();_load();}
  Future<void> _load() async {
-  try { final rows=await Supabase.instance.client.from('posts').select().order('created_at',ascending:false);
-   if(mounted)setState(() { posts=List<Map<String,dynamic>>.from(rows); loading=false; error=null; });
+  try {
+   final client=Supabase.instance.client;
+   final rows=await client.from('posts').select().order('created_at',ascending:false);
+   final me=client.auth.currentUser;
+   final savedRows=me==null?[]:await client.from('saved_posts').select('post_id').eq('user_id',me.id);
+   if(mounted)setState(() {
+    posts=List<Map<String,dynamic>>.from(rows);
+    savedPostIds=savedRows.map<String>((r)=>r['post_id'].toString()).toSet();
+    loading=false; error=null;
+   });
   }catch(e){if(mounted)setState(() { loading=false; error='دریافت پست‌ها انجام نشد. اینترنت را بررسی کن.'; });}
  }
  List<Map<String,dynamic>> _filteredPosts(){
@@ -1150,6 +1159,20 @@ class _FeedPageState extends State<FeedPage>{
     .allMatches(content).map((m)=>m.group(1)!.toLowerCase()).toSet();
    return content.contains(query)||author.contains(query)||tags.contains(normalized);
   }).toList();
+ }
+ Future<void> _toggleSave(Map<String,dynamic> post) async {
+  final client=Supabase.instance.client; final me=client.auth.currentUser;
+  if(me==null)return;
+  final id=post['id'].toString(); final wasSaved=savedPostIds.contains(id);
+  setState((){if(wasSaved){savedPostIds.remove(id);}else{savedPostIds.add(id);}});
+  try{
+   if(wasSaved){await client.from('saved_posts').delete().eq('user_id',me.id).eq('post_id',id);}
+   else{await client.from('saved_posts').insert({'user_id':me.id,'post_id':id});}
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(wasSaved?'پست از ذخیره‌ها حذف شد.':'پست ذخیره شد.')));
+  }catch(e){
+   if(mounted)setState((){if(wasSaved){savedPostIds.add(id);}else{savedPostIds.remove(id);}});
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ذخیره پست انجام نشد. دوباره تلاش کن.')));
+  }
  }
  Future<void> _like(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
@@ -1181,7 +1204,11 @@ class _FeedPageState extends State<FeedPage>{
   const Align(alignment:Alignment.centerRight,child:Text('داستان‌ها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
   const SizedBox(height:12),
   const StoriesStrip(),
-  const SizedBox(height:14),
+  Align(alignment:Alignment.centerRight,child:TextButton.icon(
+   onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const SavedPostsPage())),
+   icon:const Icon(Icons.bookmark_outline),label:const Text('پست‌های ذخیره‌شده'),
+  )),
+  const SizedBox(height:6),
   Padding(
    padding: const EdgeInsets.only(bottom:12),
    child: TextField(
@@ -1212,10 +1239,65 @@ class _FeedPageState extends State<FeedPage>{
      if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
      if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
      if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
-     Row(children:[IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.red:null)),Text('\${likes.length}'),IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined)),const Spacer(),const Icon(Icons.share_outlined),const SizedBox(width:12)])
+     Row(children:[
+      IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.red:null)),
+      Text('${likes.length}'),
+      IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined)),
+      const Spacer(),
+      IconButton(tooltip:savedPostIds.contains(post['id'].toString())?'حذف از ذخیره‌ها':'ذخیره پست',
+       onPressed:()=>_toggleSave(post),
+       icon:Icon(savedPostIds.contains(post['id'].toString())?Icons.bookmark:Icons.bookmark_border)),
+      const SizedBox(width:8),const Icon(Icons.share_outlined),const SizedBox(width:12)
+     ])
     ]));
    })
  ]));
+}
+
+class SavedPostsPage extends StatefulWidget {
+ const SavedPostsPage({super.key});
+ @override State<SavedPostsPage> createState()=>_SavedPostsPageState();
+}
+class _SavedPostsPageState extends State<SavedPostsPage> {
+ bool loading=true; String? error; List<Map<String,dynamic>> posts=[];
+ @override void initState(){super.initState();_load();}
+ Future<void> _load() async {
+  setState(()=>{loading=true,error=null});
+  try{
+   final c=Supabase.instance.client; final me=c.auth.currentUser;
+   if(me==null)throw Exception('ورود لازم است');
+   final saved=await c.from('saved_posts').select('post_id,created_at').eq('user_id',me.id).order('created_at',ascending:false);
+   final ids=saved.map((r)=>r['post_id'].toString()).toList();
+   if(ids.isEmpty){if(mounted)setState(()=>{posts=[],loading=false});return;}
+   final rows=await c.from('posts').select().inFilter('id',ids);
+   final byId={for(final p in rows)p['id'].toString():Map<String,dynamic>.from(p)};
+   final ordered=ids.where(byId.containsKey).map((id)=>byId[id]!).toList();
+   if(mounted)setState(()=>{posts=ordered,loading=false});
+  }catch(e){if(mounted)setState(()=>{loading=false,error='دریافت پست‌های ذخیره‌شده انجام نشد.'});}
+ }
+ Future<void> _remove(String postId) async {
+  final me=Supabase.instance.client.auth.currentUser;if(me==null)return;
+  try{
+   await Supabase.instance.client.from('saved_posts').delete().eq('user_id',me.id).eq('post_id',postId);
+   if(mounted)setState(()=>posts.removeWhere((p)=>p['id'].toString()==postId));
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('حذف از ذخیره‌ها انجام نشد.')));}
+ }
+ @override Widget build(BuildContext context)=>Scaffold(
+  appBar:AppBar(title:const Text('پست‌های ذخیره‌شده')),
+  body:RefreshIndicator(onRefresh:_load,child:loading?const Center(child:CircularProgressIndicator())
+   :error!=null?ListView(children:[Padding(padding:const EdgeInsets.all(24),child:Text(error!,textAlign:TextAlign.center))])
+   :posts.isEmpty?ListView(children:const [Padding(padding:EdgeInsets.all(28),child:Center(child:Text('هنوز پستی ذخیره نکرده‌ای.')))])
+   :ListView.builder(padding:const EdgeInsets.all(12),itemCount:posts.length,itemBuilder:(context,index){
+    final p=posts[index];
+    return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     ListTile(title:Text(p['author_name']??'کاربر'),trailing:IconButton(tooltip:'حذف از ذخیره‌ها',icon:const Icon(Icons.bookmark),onPressed:()=>_remove(p['id'].toString()))),
+     if(p['image_url']!=null)Image.network(p['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
+     if(p['video_url']!=null)PostVideoPlayer(url:p['video_url']),
+     if((p['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(p['content'])),
+    ]));
+   })
+  ),
+ );
 }
 
 class CreatePostPage extends StatefulWidget{
