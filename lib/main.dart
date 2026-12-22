@@ -1601,7 +1601,7 @@ class _CreatePostPageState extends State<CreatePostPage>{
    final c=Supabase.instance.client;final user=c.auth.currentUser!;final p=await c.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle();
    String? url;String? videoUrl;
    if(videoFile!=null){final file=File(videoFile!.path);final size=await file.length();if(size>50*1024*1024)throw Exception('حجم ویدئو باید کمتر از ۵۰ مگابایت باشد.');final ext=videoFile!.name.split('.').last.toLowerCase();final path='${user.id}/${DateTime.now().microsecondsSinceEpoch}.$ext';final mime=videoFile!.mimeType??(ext=='mov'?'video/quicktime':'video/mp4');await c.storage.from('posts').upload(path,file,fileOptions:FileOptions(contentType:mime,upsert:false));videoUrl=c.storage.from('posts').getPublicUrl(path);}
-   if(imageFile!=null){final bytes=await imageFile!.readAsBytes();final ext=imageFile!.name.split('.').last.toLowerCase();final path='\${user.id}/\${DateTime.now().microsecondsSinceEpoch}.$ext';
+   if(imageFile!=null){final bytes=await imageFile!.readAsBytes();final ext=imageFile!.name.split('.').last.toLowerCase();final path='${user.id}/${DateTime.now().microsecondsSinceEpoch}.$ext';
     await c.storage.from('posts').uploadBinary(path,bytes,fileOptions:FileOptions(contentType:imageFile!.mimeType??'image/jpeg'));
     url=c.storage.from('posts').getPublicUrl(path);
    }
