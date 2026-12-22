@@ -1028,7 +1028,8 @@ class _DirectChatPageState extends State<DirectChatPage> {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
                                 child: Image.network(message['media_url'].toString(),
-                                  width: 220, fit: BoxFit.cover,
+                                  width: (MediaQuery.of(context).size.width * 0.62).clamp(120.0, 220.0),
+                                  fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) => const Text('نمایش عکس ممکن نیست.')),
                               ),
                             if (message['media_type'] == 'video' && message['media_url'] != null)
@@ -1107,23 +1108,32 @@ class _ChatVideoMessageState extends State<ChatVideoMessage> {
   void dispose() { controller.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    if (!controller.value.isInitialized) {
-      return const SizedBox(width: 220, height: 150,
-        child: Center(child: CircularProgressIndicator()));
-    }
-    return SizedBox(
-      width: 220,
-      child: Column(children: [
-        AspectRatio(aspectRatio: controller.value.aspectRatio,
-          child: VideoPlayer(controller)),
-        IconButton(
-          onPressed: () => setState(() {
-            controller.value.isPlaying ? controller.pause() : controller.play();
-          }),
-          icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
-        ),
-      ]),
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      final available = constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : MediaQuery.of(context).size.width * 0.62;
+      final videoWidth = available.clamp(120.0, 220.0);
+      if (!controller.value.isInitialized) {
+        return SizedBox(
+          width: videoWidth,
+          height: videoWidth * 0.68,
+          child: const Center(child: CircularProgressIndicator()),
+        );
+      }
+      return SizedBox(
+        width: videoWidth,
+        child: Column(children: [
+          AspectRatio(aspectRatio: controller.value.aspectRatio,
+            child: VideoPlayer(controller)),
+          IconButton(
+            onPressed: () => setState(() {
+              controller.value.isPlaying ? controller.pause() : controller.play();
+            }),
+            icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+          ),
+        ]),
+      );
+    });
   }
 }
 
@@ -1666,7 +1676,7 @@ class _FeedPageState extends State<FeedPage>{
    padding:EdgeInsets.only(left:16,right:16,top:18,bottom:MediaQuery.of(ctx).viewInsets.bottom+18),
    child:Column(mainAxisSize:MainAxisSize.min,children:[
     const Text('نظرها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-    SizedBox(height:240,child:FutureBuilder<List<Map<String,dynamic>>>(
+    SizedBox(height:MediaQuery.of(ctx).size.height*0.38,child:FutureBuilder<List<Map<String,dynamic>>>(
      future:c.from('post_comments').select().eq('post_id',post['id']).order('created_at').then((r)=>List<Map<String,dynamic>>.from(r)),
      builder:(ctx,s)=>s.hasData?ListView(children:s.data!.map((v)=>ListTile(title:Text(v['author_name']??'کاربر'),subtitle:Text(v['content']??''))).toList()):const Center(child:CircularProgressIndicator()))),
     Row(children:[Expanded(child:TextField(controller:ctl,decoration:const InputDecoration(hintText:'نظر خود را بنویس...'))),
