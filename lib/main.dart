@@ -74,7 +74,7 @@ class CheKhabarApp extends StatelessWidget {
         ),
       ),
     ),
-    home: Directionality(textDirection: TextDirection.rtl, child: configured ? const AuthGate() : const SetupRequiredPage()),
+    home: Directionality(textDirection: TextDirection.rtl, child: configured ? const StartupPage() : const SetupRequiredPage()),
   );
 }
 
@@ -89,6 +89,80 @@ class SetupRequiredPage extends StatelessWidget {
       Text('برای فعال شدن ورود با گوگل، نشانی پروژه و کلید عمومی Supabase باید در تنظیمات مخزن قرار بگیرند.', textAlign: TextAlign.center),
     ]),
   )));
+}
+
+class StartupPage extends StatefulWidget {
+  const StartupPage({super.key});
+  @override
+  State<StartupPage> createState() => _StartupPageState();
+}
+
+class _StartupPageState extends State<StartupPage> {
+  bool showNext = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 1100), () {
+      if (mounted) setState(() => showNext = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (showNext) return const AuthGate();
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [Color(0xFF1558A6), Color(0xFF1769AA), Color(0xFF39C6C8)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 116,
+                  height: 116,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(34),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.16),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.chat_bubble_rounded,
+                    color: Color(0xFF1558A6), size: 66),
+                ),
+                const SizedBox(height: 26),
+                const Text('چه خبر؟',
+                  style: TextStyle(color: Colors.white, fontSize: 34,
+                    fontWeight: FontWeight.bold, letterSpacing: 0.3)),
+                const SizedBox(height: 10),
+                const Text('باخبر شو، گفتگو کن، به اشتراک بگذار',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 14)),
+                const SizedBox(height: 38),
+                const SizedBox(width: 25, height: 25,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AuthGate extends StatelessWidget {
