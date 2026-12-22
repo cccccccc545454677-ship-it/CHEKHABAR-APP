@@ -1253,6 +1253,34 @@ class _FeedPageState extends State<FeedPage>{
     const SnackBar(content:Text('اشتراک‌گذاری انجام نشد. دوباره تلاش کن.')));
   }
  }
+ Future<void> _editPost(Map<String,dynamic> post) async {
+  final controller=TextEditingController(text:(post['content']??'').toString());
+  final updated=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('ویرایش پست'),
+   content:TextField(controller:controller,minLines:3,maxLines:7,maxLength:5000,decoration:const InputDecoration(hintText:'متن پست را ویرایش کن')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),
+    FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('ذخیره'))],
+  ));
+  controller.dispose();
+  if(updated==null)return;
+  try{
+   await Supabase.instance.client.from('posts').update({'content':updated}).eq('id',post['id']).eq('user_id',Supabase.instance.client.auth.currentUser!.id);
+   if(mounted){setState(()=>post['content']=updated);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پست ویرایش شد.')));}
+  }catch(e){debugPrint('Edit post failed: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ویرایش پست انجام نشد.')));}
+ }
+ Future<void> _deletePost(Map<String,dynamic> post) async {
+  final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('حذف پست'),
+   content:const Text('از حذف این پست مطمئنی؟ این کار برگشت‌پذیر نیست.'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),
+    FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+  ));
+  if(confirmed!=true)return;
+  try{
+   await Supabase.instance.client.from('posts').delete().eq('id',post['id']).eq('user_id',Supabase.instance.client.auth.currentUser!.id);
+   if(mounted){setState(()=>posts.removeWhere((p)=>p['id']==post['id']));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پست حذف شد.')));}
+  }catch(e){debugPrint('Delete post failed: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('حذف پست انجام نشد.')));}
+ }
  Future<void> _like(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
   try{final row=await c.from('post_likes').select('id').eq('post_id',post['id']).eq('user_id',user.id).maybeSingle();
@@ -1314,7 +1342,7 @@ class _FeedPageState extends State<FeedPage>{
    future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
    builder:(ctx,s){final likes=s.data??[];final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
     return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??'')),
+     ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??''),trailing:post['user_id']==Supabase.instance.client.auth.currentUser?.id?PopupMenuButton<String>(tooltip:'مدیریت پست',onSelected:(v){if(v=='edit')_editPost(post);if(v=='delete')_deletePost(post);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:ListTile(dense:true leading:Icon(Icons.edit_outlined),title:Text('ویرایش پست'))),PopupMenuItem(value:'delete',child:ListTile(dense:true leading:Icon(Icons.delete_outline,color:Colors.red),title:Text('حذف پست')))]):null),
      if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
      if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
      if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
