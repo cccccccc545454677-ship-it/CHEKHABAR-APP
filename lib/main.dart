@@ -6,16 +6,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const googleWebClientId = '449661745463-9v42bk0lqk9f3rf4r6h4vf6se62o2kon.apps.googleusercontent.com';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final configured = supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
   if (configured) {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    await GoogleSignIn.instance.initialize(serverClientId: googleWebClientId);
   }
   runApp(CheKhabarApp(configured: configured));
 }
@@ -188,21 +190,27 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
     if (loading) return;
     setState(() { loading = true; error = null; });
     try {
-      // Use Supabase's browser-based Google OAuth flow. This avoids requiring
-      // a separate Android OAuth client/SHA-1 fingerprint in Google Cloud.
-      final launched = await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'com.chekhabar.app://login-callback',
-        authScreenLaunchMode: LaunchMode.externalApplication,
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final idToken = googleUser.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthException('گوگل توکن ورود را برنگرداند. دوباره تلاش کن.');
+      }
+      await Supabase.instance.client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
       );
-      if (!launched && mounted) {
-        setState(() => error = 'صفحه ورود گوگل باز نشد. اینترنت را بررسی کن و دوباره تلاش کن.');
+    } on GoogleSignInException catch (e) {
+      debugPrint('Google sign-in status: ${e.code}; ${e.description}');
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        if (mounted) setState(() => error = 'ورود گوگل لغو شد. دوباره دکمه ورود را بزن و حساب گوگل را انتخاب کن.');
+      } else {
+        if (mounted) setState(() => error = 'اتصال به گوگل انجام نشد. اینترنت و حساب گوگل گوشی را بررسی کن و دوباره تلاش کن.');
       }
     } on AuthException catch (e) {
       if (mounted) setState(() => error = 'ورود انجام نشد: ${e.message}');
     } catch (e) {
-      debugPrint('Google OAuth error: $e');
-      if (mounted) setState(() => error = 'اتصال به گوگل ناموفق بود. دوباره تلاش کن.');
+      debugPrint('Google sign-in error: $e');
+      if (mounted) setState(() => error = 'ورود گوگل ناموفق بود. یک بار دیگر تلاش کن.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
