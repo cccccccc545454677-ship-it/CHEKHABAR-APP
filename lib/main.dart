@@ -269,6 +269,15 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
           ),
         ),
       ),
+      if (!loading && error == null)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Text('تعداد کاربران: ${filtered.length}',
+              style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        ),
+      ),
       Expanded(child: RefreshIndicator(
         onRefresh: _loadUsers,
         child: loading
@@ -276,7 +285,12 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
           : error != null
             ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center))])
             : filtered.isEmpty
-              ? ListView(children: const [Padding(padding: EdgeInsets.all(28), child: Center(child: Text('کاربر دیگری برای نمایش پیدا نشد.')))])
+              ? ListView(children: [Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Center(child: Text(query.isEmpty
+                    ? 'هنوز کاربر دیگری برای نمایش وجود ندارد.'
+                    : 'کاربری با این نام پیدا نشد.')),
+                )])
               : ListView.separated(
                   itemCount: filtered.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
