@@ -157,6 +157,7 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
   final searchController = TextEditingController();
   List<Map<String, dynamic>> users = [];
   Set<String> following = {};
+  Set<String> blockedUsers = {};
   Map<String, int> followerCounts = {};
   Map<String, int> followingCounts = {};
   bool loading = true;
@@ -180,6 +181,8 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
           .order('full_name');
       final follows = await client.from('user_follows')
           .select('following_id').eq('follower_id', me.id);
+      final blockRows = await client.from('user_blocks')
+          .select('blocked_id').eq('blocker_id', me.id);
       final allFollows = await client.from('user_follows')
           .select('follower_id,following_id');
       final myFollowing = <String>{};
@@ -198,6 +201,7 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
       setState(() {
         users = List<Map<String, dynamic>>.from(rows);
         following = myFollowing;
+        blockedUsers = blockRows.map<String>((r) => r['blocked_id'].toString()).toSet();
         followerCounts = followers;
         followingCounts = followingTotals;
         loading = false;
@@ -239,6 +243,39 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
       await _loadUsers();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تغییر دنبال‌کردن انجام نشد. دوباره تلاش کن.')));
+    }
+  }
+
+  Future<void> _toggleBlock(String userId) async {
+    final client = Supabase.instance.client;
+    final me = client.auth.currentUser;
+    if (me == null || me.id == userId) return;
+    final isBlocked = blockedUsers.contains(userId);
+    try {
+      if (isBlocked) {
+        await client.from('user_blocks').delete()
+            .eq('blocker_id', me.id).eq('blocked_id', userId);
+        if (mounted) setState(() => blockedUsers.remove(userId));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مسدودی کاربر برداشته شد.')));
+      } else {
+        await client.from('user_blocks').insert({
+          'blocker_id': me.id, 'blocked_id': userId
+        });
+        await client.from('user_follows').delete()
+            .eq('follower_id', me.id).eq('following_id', userId);
+        if (mounted) setState(() {
+          blockedUsers.add(userId);
+          following.remove(userId);
+          followerCounts[userId] = ((followerCounts[userId] ?? 1) - 1).clamp(0, 999999);
+        });
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('کاربر مسدود شد؛ پیام‌های بین شما بسته می‌شود.')));
+      }
+    } catch (e) {
+      debugPrint('Block user failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تغییر مسدودی انجام نشد. دوباره تلاش کن.')));
     }
   }
 
@@ -308,16 +345,32 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
                       ),
                       title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text('دنبال‌کننده: ${followerCounts[id] ?? 0}  •  دنبال‌شونده: ${followingCounts[id] ?? 0}'),
-                      trailing: SizedBox(
-                        width: 112,
-                        child: isFollowing
-                          ? OutlinedButton(
-                              onPressed: () => _toggleFollow(id),
-                              child: const Text('دنبال می‌کنی'))
-                          : FilledButton(
-                              onPressed: () => _toggleFollow(id),
-                              child: const Text('دنبال کردن')),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        SizedBox(
+                          width: 112,
+                          child: blockedUsers.contains(id)
+                            ? OutlinedButton(
+                                onPressed: () => _toggleBlock(id),
+                                child: const Text('رفع مسدودی'))
+                            : isFollowing
+                              ? OutlinedButton(
+                                  onPressed: () => _toggleFollow(id),
+                                  child: const Text('دنبال می‌کنی'))
+                              : FilledButton(
+                                  onPressed: () => _toggleFollow(id),
+                                  child: const Text('دنبال کردن')),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'گزینه‌های کاربر',
+                          onSelected: (value) { if (value == 'block') _toggleBlock(id); },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'block',
+                              child: Text(blockedUsers.contains(id) ? 'رفع مسدودی' : 'مسدود کردن کاربر'),
+                            ),
+                          ],
+                        ),
+                      ]),
                     );
                   },
                 ),
@@ -416,6 +469,9 @@ class _MessagesPageState extends State<MessagesPage> {
     try {
       final profileRows = await client.from('profiles')
           .select('id,full_name,avatar_url').neq('id', me.id).order('full_name');
+      final myBlocks = await client.from('user_blocks')
+          .select('blocked_id').eq('blocker_id', me.id);
+      final blockedIds = myBlocks.map((r) => r['blocked_id'].toString()).toSet();
       final messageRows = await client.from('messages')
           .select('sender_id,receiver_id,content,created_at')
           .or('sender_id.eq.${me.id},receiver_id.eq.${me.id}')
@@ -427,7 +483,8 @@ class _MessagesPageState extends State<MessagesPage> {
             : row['sender_id'].toString();
         latest.putIfAbsent(other, () => (row['content'] ?? '').toString());
       }
-      final people = List<Map<String, dynamic>>.from(profileRows);
+      final people = List<Map<String, dynamic>>.from(profileRows)
+          .where((p) => !blockedIds.contains(p['id'].toString())).toList();
       people.sort((a, b) {
         final aHas = latest.containsKey(a['id'].toString());
         final bHas = latest.containsKey(b['id'].toString());
