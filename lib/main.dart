@@ -102,6 +102,27 @@ class HomeShell extends StatefulWidget {
 }
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  @override
+  void initState() {
+    super.initState();
+    _saveUserProfile();
+  }
+  Future<void> _saveUserProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    final metadata = user.userMetadata ?? {};
+    try {
+      await Supabase.instance.client.from('profiles').upsert({
+        'id': user.id,
+        'email': user.email,
+        'full_name': metadata['full_name'] ?? metadata['name'] ?? user.email?.split('@').first ?? 'کاربر',
+        'avatar_url': metadata['avatar_url'] ?? metadata['picture'],
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('Profile save failed: $e');
+    }
+  }
   final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), SimplePage(icon: Icons.add_box_outlined, title: 'ایجاد پست', subtitle: 'انتشار عکس و ویدئو در مرحله بعد تکمیل می‌شود.'), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -116,12 +137,76 @@ class _HomeShellState extends State<HomeShell> {
     ]),
   );
 }
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
   @override
-  Widget build(BuildContext context) {
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+class _ProfilePageState extends State<ProfilePage> {
+  bool loading = true;
+  String? fullName;
+  String? email;
+  String? avatarUrl;
+  String? error;
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+  Future<void> _loadProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
-    return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircleAvatar(radius: 38, child: Icon(Icons.person, size: 40)), const SizedBox(height: 12), Text(user?.email ?? 'کاربر', style: const TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8), const Text('پروفایل کاربری')]));
+    if (user == null) return;
+    email = user.email;
+    try {
+      final row = await Supabase.instance.client.from('profiles').select().eq('id', user.id).maybeSingle();
+      if (row != null) {
+        fullName = row['full_name'] as String?;
+        avatarUrl = row['avatar_url'] as String?;
+      }
+    } catch (e) {
+      error = 'جدول اطلاعات کاربران هنوز در پایگاه داده ساخته نشده است.';
+    }
+    if (mounted) setState(() => loading = false);
+  }
+  Future<void> _editName() async {
+    final controller = TextEditingController(text: fullName ?? '');
+    final value = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('ویرایش نام'),
+      content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'نام نمایشی')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('ذخیره')),
+      ],
+    ));
+    if (value == null || value.isEmpty) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      await Supabase.instance.client.from('profiles').upsert({
+        'id': user.id, 'email': user.email, 'full_name': value,
+        'avatar_url': avatarUrl, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      if (mounted) setState(() { fullName = value; error = null; });
+    } catch (e) {
+      if (mounted) setState(() => error = 'ذخیره انجام نشد؛ ابتدا جدول کاربران را در Supabase بساز.');
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final name = fullName ?? 'کاربر';
+    return Center(child: loading ? const CircularProgressIndicator() : SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        CircleAvatar(radius: 48, backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null, child: avatarUrl == null ? const Icon(Icons.person, size: 48) : null),
+        const SizedBox(height: 14),
+        Text(name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Text(email ?? '', style: const TextStyle(color: Colors.black54)),
+        const SizedBox(height: 18),
+        FilledButton.icon(onPressed: _editName, icon: const Icon(Icons.edit), label: const Text('ویرایش نام')),
+        if (error != null) ...[const SizedBox(height: 16), Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red))],
+      ]),
+    ));
   }
 }
 class FeedPage extends StatelessWidget {
