@@ -140,14 +140,126 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
     }
   }
   @override
-  Widget build(BuildContext context) => Scaffold(body: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
-    Container(width: 92, height: 92, decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(22)), child: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 52)),
-    const SizedBox(height: 18), const Text('چه خبر؟', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 8), const Text('برای ادامه وارد حساب گوگل خود شو.', style: TextStyle(color: Colors.black54)),
-    const SizedBox(height: 28), SizedBox(width: double.infinity, height: 54, child: OutlinedButton.icon(onPressed: loading ? null : signIn, icon: const Icon(Icons.login), label: Text(loading ? 'در حال اتصال...' : 'ورود با حساب گوگل'))),
-    if (error != null) ...[const SizedBox(height: 16), Text(error!, style: const TextStyle(color: Colors.red), textAlign: TextAlign.center)],
-    const SizedBox(height: 16), const Text('ورود با شماره تلفن در این نسخه وجود ندارد.', style: TextStyle(fontSize: 12, color: Colors.black45)),
-  ]))));
+  Widget build(BuildContext context) => Scaffold(
+    body: Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFEAF3FC), Color(0xFFF7F8FA), Colors.white],
+        ),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxWidth: 420),
+              padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: const Color(0xFFE5EAF0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.blueGrey.withValues(alpha: 0.09),
+                    blurRadius: 28,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 48),
+                  ),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'چه خبر؟',
+                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'به جمع چه خبر؟ خوش آمدی',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'برای دیدن پست‌ها و ارتباط با دیگران، با حساب گوگل وارد شو.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.black54, height: 1.6),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: FilledButton.icon(
+                      onPressed: loading ? null : signIn,
+                      icon: loading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.login),
+                      label: Text(loading ? 'در حال اتصال...' : 'ورود با حساب گوگل'),
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.red.shade800, height: 1.5),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.lock_outline, size: 15, color: Colors.black45),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'ورود امن از طریق حساب گوگل',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.black45),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'ورود با شماره تلفن در این نسخه وجود ندارد.',
+                    style: TextStyle(fontSize: 11, color: Colors.black38),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class HomeShell extends StatefulWidget {
