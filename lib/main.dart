@@ -246,6 +246,85 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
     }
   }
 
+  Future<void> _reportUser(String userId, String userName) async {
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null || me.id == userId) return;
+    const reasons = <String, String>{
+      'spam': 'ارسال هرزنامه یا تبلیغات',
+      'harassment': 'آزار و اذیت',
+      'hate': 'نفرت‌پراکنی یا توهین',
+      'impersonation': 'جعل هویت',
+      'inappropriate': 'محتوای نامناسب',
+      'other': 'مورد دیگر',
+    };
+    String selected = 'spam';
+    final details = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('گزارش کاربر $userName'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: selected,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'دلیل گزارش'),
+                items: reasons.entries.map((entry) => DropdownMenuItem<String>(
+                  value: entry.key, child: Text(entry.value),
+                )).toList(),
+                onChanged: (value) {
+                  if (value != null) setDialogState(() { selected = value; });
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: details,
+                maxLines: 3,
+                maxLength: 1000,
+                decoration: const InputDecoration(
+                  labelText: 'توضیحات (اختیاری)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('ارسال گزارش'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) {
+      details.dispose();
+      return;
+    }
+    try {
+      await Supabase.instance.client.from('user_reports').insert({
+        'reporter_id': me.id,
+        'reported_user_id': userId,
+        'reason': selected,
+        'details': details.text.trim().isEmpty ? null : details.text.trim(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('گزارش شما ثبت شد. ممنون از اطلاع‌رسانی.')));
+    } catch (e) {
+      debugPrint('Report user failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ثبت گزارش انجام نشد. دوباره تلاش کن.')));
+    } finally {
+      details.dispose();
+    }
+  }
+
   Future<void> _toggleBlock(String userId) async {
     final client = Supabase.instance.client;
     final me = client.auth.currentUser;
@@ -363,11 +442,22 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
                         ),
                         PopupMenuButton<String>(
                           tooltip: 'گزینه‌های کاربر',
-                          onSelected: (value) { if (value == 'block') _toggleBlock(id); },
+                          onSelected: (value) {
+                            if (value == 'block') _toggleBlock(id);
+                            if (value == 'report') _reportUser(id, name);
+                          },
                           itemBuilder: (_) => [
                             PopupMenuItem(
                               value: 'block',
                               child: Text(blockedUsers.contains(id) ? 'رفع مسدودی' : 'مسدود کردن کاربر'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'report',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.flag_outlined, color: Colors.orange),
+                                title: Text('گزارش تخلف'),
+                              ),
                             ),
                           ],
                         ),
