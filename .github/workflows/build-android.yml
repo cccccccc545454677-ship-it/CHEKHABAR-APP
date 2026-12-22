@@ -20,8 +20,16 @@ jobs:
       - run: flutter pub get
       - name: Build release APK
         run: flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
-      - name: Print Android signing fingerprint
-        run: cd android && ./gradlew :app:signingReport
+      - name: Print APK certificate fingerprint and package
+        shell: bash
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          echo '=== APK CERTIFICATE ==='
+          "$APKSIGNER" verify --print-certs "$APK"
+          echo '=== APK PACKAGE ==='
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$AAPT" dump badging "$APK" | head -n 1
       - uses: actions/upload-artifact@v4
         with:
           name: che-khabar-release-apk
