@@ -790,15 +790,29 @@ class _MessagesPageState extends State<MessagesPage> {
                   final person = contacts[index];
                   final avatar = person['avatar_url'] as String?;
                   final id = person['id'].toString();
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
-                      child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                  return Card(
+                    elevation: 0.5,
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      side: BorderSide(color: Colors.blueGrey.shade50),
                     ),
-                    title: Text((person['full_name'] ?? 'کاربر').toString()),
-                    subtitle: Text(lastMessages[id] ?? 'شروع گفت‌وگو'),
-                    trailing: const Icon(Icons.chevron_left),
-                    onTap: () => _openChat(person),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                      leading: CircleAvatar(
+                        radius: 24,
+                        backgroundColor: const Color(0xFFEAF3FC),
+                        backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                        child: avatar == null || avatar.isEmpty ? const Icon(Icons.person, color: Color(0xFF1769AA)) : null,
+                      ),
+                      title: Text((person['full_name'] ?? 'کاربر').toString(),
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(lastMessages[id] ?? 'شروع گفت‌وگو',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                      trailing: const Icon(Icons.chevron_left, color: Color(0xFF1769AA)),
+                      onTap: () => _openChat(person),
+                    ),
                   );
                 },
               ),
@@ -988,8 +1002,23 @@ class _DirectChatPageState extends State<DirectChatPage> {
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: mine ? const Color(0xFFDCEBFA) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
+                          color: mine ? const Color(0xFFE4F0FC) : Colors.white,
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(18),
+                            topRight: const Radius.circular(18),
+                            bottomLeft: Radius.circular(mine ? 18 : 5),
+                            bottomRight: Radius.circular(mine ? 5 : 18),
+                          ),
+                          border: Border.all(
+                            color: mine ? const Color(0xFFD3E5F7) : Colors.blueGrey.shade100,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.blueGrey.withValues(alpha: 0.06),
+                              blurRadius: 5,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1306,12 +1335,17 @@ class _ProfilePageState extends State<ProfilePage> {
                     alignment: Alignment.bottomRight,
                     children: [
                       CircleAvatar(
-                        key: ValueKey(avatarUrl),
-                        radius: 54,
-                        backgroundImage: avatarUrl != null
-                            ? NetworkImage(avatarUrl!) : null,
-                        child: avatarUrl == null
-                            ? const Icon(Icons.person, size: 54) : null,
+                        radius: 61,
+                        backgroundColor: const Color(0xFFDCEBFA),
+                        child: CircleAvatar(
+                          key: ValueKey(avatarUrl),
+                          radius: 55,
+                          backgroundColor: const Color(0xFFEAF3FC),
+                          backgroundImage: avatarUrl != null
+                              ? NetworkImage(avatarUrl!) : null,
+                          child: avatarUrl == null
+                              ? const Icon(Icons.person, size: 54, color: Color(0xFF1769AA)) : null,
+                        ),
                       ),
                       IconButton.filled(
                         tooltip: 'تغییر عکس پروفایل',
