@@ -58,28 +58,32 @@ class _GoogleLoginPageState extends State<GoogleLoginPage> {
   bool loading = false;
   String? error;
   Future<void> signIn() async {
+    if (loading) return;
     setState(() { loading = true; error = null; });
     try {
-      // Clear any stale Google Credential Manager session before starting a fresh attempt.
-      await GoogleSignIn.instance.signOut();
+      // Only request the Google ID token. The extra authorization-scope
+      // request can trigger an Android account re-authentication failure.
       final googleUser = await GoogleSignIn.instance.authenticate();
       final idToken = googleUser.authentication.idToken;
-      if (idToken == null) {
-        throw const AuthException('توکن ورود گوگل دریافت نشد.');
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthException('گوگل توکن ورود را برنگرداند. دوباره تلاش کن.');
       }
-      const scopes = ['email'];
-      final authorization = await googleUser.authorizationClient.authorizationForScopes(scopes) ??
-          await googleUser.authorizationClient.authorizeScopes(scopes);
       await Supabase.instance.client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
-        accessToken: authorization.accessToken,
       );
+    } on GoogleSignInException catch (e) {
+      debugPrint('Google sign-in status: ${e.code}; ${e.description}');
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        setState(() => error = 'ورود گوگل لغو شد. دوباره دکمه ورود را بزن و حساب گوگل را انتخاب کن.');
+      } else {
+        setState(() => error = 'اتصال به گوگل انجام نشد. اینترنت و حساب گوگل گوشی را بررسی کن و دوباره تلاش کن.');
+      }
     } on AuthException catch (e) {
-      setState(() => error = e.message);
+      setState(() => error = 'ورود انجام نشد: ${e.message}');
     } catch (e) {
       debugPrint('Google sign-in error: $e');
-      setState(() => error = 'خطای ورود: $e');
+      setState(() => error = 'ورود گوگل ناموفق بود. یک بار دیگر تلاش کن.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -126,7 +130,7 @@ class _HomeShellState extends State<HomeShell> {
   final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), SimplePage(icon: Icons.add_box_outlined, title: 'ایجاد پست', subtitle: 'انتشار عکس و ویدئو در مرحله بعد تکمیل می‌شود.'), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await GoogleSignIn.instance.signOut(); await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
+    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
     body: pages[index],
     bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
       NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
