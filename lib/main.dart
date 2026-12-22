@@ -130,7 +130,7 @@ class _HomeShellState extends State<HomeShell> {
       debugPrint('Profile save failed: $e');
     }
   }
-  final pages = const [FeedPage(), DiscoverUsersPage(), CreatePostPage(), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
+  final pages = const [FeedPage(), DiscoverUsersPage(), CreatePostPage(), MessagesPage(), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
@@ -307,6 +307,282 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
                 ),
       )),
     ]);
+  }
+}
+
+
+class MessagesPage extends StatefulWidget {
+  const MessagesPage({super.key});
+  @override
+  State<MessagesPage> createState() => _MessagesPageState();
+}
+
+class _MessagesPageState extends State<MessagesPage> {
+  List<Map<String, dynamic>> contacts = [];
+  Map<String, String> lastMessages = {};
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
+  Future<void> _loadContacts() async {
+    final client = Supabase.instance.client;
+    final me = client.auth.currentUser;
+    if (me == null) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final profileRows = await client.from('profiles')
+          .select('id,full_name,avatar_url').neq('id', me.id).order('full_name');
+      final messageRows = await client.from('messages')
+          .select('sender_id,receiver_id,content,created_at')
+          .or('sender_id.eq.${me.id},receiver_id.eq.${me.id}')
+          .order('created_at', ascending: false);
+      final latest = <String, String>{};
+      for (final row in messageRows) {
+        final other = row['sender_id'].toString() == me.id
+            ? row['receiver_id'].toString()
+            : row['sender_id'].toString();
+        latest.putIfAbsent(other, () => (row['content'] ?? '').toString());
+      }
+      final people = List<Map<String, dynamic>>.from(profileRows);
+      people.sort((a, b) {
+        final aHas = latest.containsKey(a['id'].toString());
+        final bHas = latest.containsKey(b['id'].toString());
+        if (aHas != bHas) return aHas ? -1 : 1;
+        return (a['full_name'] ?? '').toString().compareTo((b['full_name'] ?? '').toString());
+      });
+      if (!mounted) return;
+      setState(() { contacts = people; lastMessages = latest; loading = false; });
+    } catch (e) {
+      debugPrint('Load messages contacts failed: $e');
+      if (mounted) setState(() { loading = false; error = 'دریافت پیام‌ها انجام نشد. اینترنت را بررسی کن.'; });
+    }
+  }
+
+  Future<void> _openChat(Map<String, dynamic> person) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => DirectChatPage(
+        userId: person['id'].toString(),
+        userName: (person['full_name'] ?? 'کاربر').toString(),
+        avatarUrl: person['avatar_url'] as String?,
+      ),
+    ));
+    if (mounted) _loadContacts();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+      child: Row(children: [
+        const Expanded(child: Text('پیام‌های خصوصی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+        IconButton(onPressed: _loadContacts, icon: const Icon(Icons.refresh), tooltip: 'تازه‌سازی'),
+      ]),
+    ),
+    const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Align(alignment: Alignment.centerRight, child: Text('برای شروع گفت‌وگو یکی از کاربران را انتخاب کن.', style: TextStyle(color: Colors.black54))),
+    ),
+    Expanded(child: RefreshIndicator(
+      onRefresh: _loadContacts,
+      child: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+          ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center))])
+          : contacts.isEmpty
+            ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Center(child: Text('هنوز کاربر دیگری عضو نشده است.')))])
+            : ListView.separated(
+                itemCount: contacts.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final person = contacts[index];
+                  final avatar = person['avatar_url'] as String?;
+                  final id = person['id'].toString();
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                      child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                    ),
+                    title: Text((person['full_name'] ?? 'کاربر').toString()),
+                    subtitle: Text(lastMessages[id] ?? 'شروع گفت‌وگو'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => _openChat(person),
+                  );
+                },
+              ),
+    )),
+  ]);
+}
+
+class DirectChatPage extends StatefulWidget {
+  final String userId;
+  final String userName;
+  final String? avatarUrl;
+  const DirectChatPage({super.key, required this.userId, required this.userName, this.avatarUrl});
+  @override
+  State<DirectChatPage> createState() => _DirectChatPageState();
+}
+
+class _DirectChatPageState extends State<DirectChatPage> {
+  final controller = TextEditingController();
+  final scrollController = ScrollController();
+  List<Map<String, dynamic>> messages = [];
+  bool loading = true;
+  bool sending = false;
+  String? error;
+  RealtimeChannel? channel;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me != null) {
+      channel = Supabase.instance.client.channel('direct-chat-${me.id}-${widget.userId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          callback: (payload) {
+            final row = payload.newRecord;
+            if (row['sender_id'] == me.id || row['sender_id'] == widget.userId) {
+              _loadMessages();
+            }
+          },
+        )
+        .subscribe();
+    }
+  }
+
+  Future<void> _loadMessages() async {
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null) return;
+    try {
+      final rows = await Supabase.instance.client.from('messages')
+        .select('id,sender_id,receiver_id,content,created_at')
+        .or('and(sender_id.eq.${me.id},receiver_id.eq.${widget.userId}),and(sender_id.eq.${widget.userId},receiver_id.eq.${me.id})')
+        .order('created_at');
+      if (!mounted) return;
+      setState(() { messages = List<Map<String, dynamic>>.from(rows); loading = false; error = null; });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scrollController.hasClients) {
+          scrollController.jumpTo(scrollController.position.maxScrollExtent);
+        }
+      });
+    } catch (e) {
+      debugPrint('Load direct messages failed: $e');
+      if (mounted) setState(() { loading = false; error = 'بارگذاری گفت‌وگو انجام نشد.'; });
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    final text = controller.text.trim();
+    final me = Supabase.instance.client.auth.currentUser;
+    if (text.isEmpty || me == null || sending) return;
+    setState(() => sending = true);
+    try {
+      await Supabase.instance.client.from('messages').insert({
+        'sender_id': me.id,
+        'receiver_id': widget.userId,
+        'content': text,
+      });
+      controller.clear();
+      await _loadMessages();
+    } catch (e) {
+      debugPrint('Send direct message failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ارسال پیام انجام نشد. دوباره تلاش کن.')));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    scrollController.dispose();
+    if (channel != null) Supabase.instance.client.removeChannel(channel!);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final myId = Supabase.instance.client.auth.currentUser?.id;
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          CircleAvatar(
+            radius: 17,
+            backgroundImage: widget.avatarUrl != null && widget.avatarUrl!.isNotEmpty ? NetworkImage(widget.avatarUrl!) : null,
+            child: widget.avatarUrl == null || widget.avatarUrl!.isEmpty ? const Icon(Icons.person, size: 19) : null,
+          ),
+          const SizedBox(width: 10),
+          Text(widget.userName),
+        ]),
+      ),
+      body: Column(children: [
+        Expanded(child: loading
+          ? const Center(child: CircularProgressIndicator())
+          : error != null
+            ? Center(child: Text(error!))
+            : messages.isEmpty
+              ? const Center(child: Text('هنوز پیامی وجود ندارد. اولین پیام را بفرست!'))
+              : ListView.builder(
+                  controller: scrollController,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+                    final mine = message['sender_id'] == myId;
+                    return Align(
+                      alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: mine ? const Color(0xFFDCEBFA) : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text((message['content'] ?? '').toString()),
+                      ),
+                    );
+                  },
+                )),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+            child: Row(children: [
+              Expanded(child: TextField(
+                controller: controller,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: 4000,
+                decoration: InputDecoration(
+                  hintText: 'پیام بنویس...',
+                  counterText: '',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                ),
+                onSubmitted: (_) => _sendMessage(),
+              )),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: sending ? null : _sendMessage,
+                icon: sending
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.send),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    );
   }
 }
 
