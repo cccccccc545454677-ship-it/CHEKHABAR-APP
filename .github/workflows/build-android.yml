@@ -17,6 +17,23 @@ jobs:
           channel: stable
       - name: Create Android platform files
         run: flutter create --platforms=android --org com.chekhabar --project-name=che_khabar .
+      - name: Configure Android OAuth callback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          callback = '''            <intent-filter android:label="supabase_auth">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.chekhabar.app" android:host="login-callback" />
+            </intent-filter>
+          '''
+          if 'android:scheme="com.chekhabar.app"' not in s:
+              s = s.replace('</activity>', callback + '        </activity>', 1)
+              p.write_text(s)
+          PY
       - run: flutter pub get
       - name: Build release APK
         run: flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
