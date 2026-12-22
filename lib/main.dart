@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -266,6 +267,7 @@ class _FeedPageState extends State<FeedPage>{
     return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??'')),
      if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
+     if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
      if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
      Row(children:[IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.red:null)),Text('\${likes.length}'),IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined)),const Spacer(),const Icon(Icons.share_outlined),const SizedBox(width:12)])
     ]));
@@ -278,20 +280,22 @@ class CreatePostPage extends StatefulWidget{
  @override State<CreatePostPage> createState()=>_CreatePostPageState();
 }
 class _CreatePostPageState extends State<CreatePostPage>{
- final controller=TextEditingController();XFile? imageFile;bool uploading=false;
- Future<void> _pick()async{final f=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82,maxWidth:1600);if(f!=null&&mounted)setState(()=>imageFile=f);}
+ final controller=TextEditingController();XFile? imageFile;XFile? videoFile;bool uploading=false;
+ Future<void> _pick()async{final f=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82,maxWidth:1600);if(f!=null&&mounted)setState(()=>{imageFile=f,videoFile=null});}
+ Future<void> _pickVideo()async{final f=await ImagePicker().pickVideo(source:ImageSource.gallery,maxDuration:const Duration(seconds:60));if(f!=null&&mounted)setState(()=>{videoFile=f,imageFile=null});}
  Future<void> _publish()async{
-  if(uploading)return;if(controller.text.trim().isEmpty&&imageFile==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('متن یا عکس برای پست انتخاب کن.')));return;}
+  if(uploading)return;if(controller.text.trim().isEmpty&&imageFile==null&&videoFile==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('متن یا عکس برای پست انتخاب کن.')));return;}
   setState(()=>uploading=true);
   try{
    final c=Supabase.instance.client;final user=c.auth.currentUser!;final p=await c.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle();
-   String? url;
+   String? url;String? videoUrl;
+   if(videoFile!=null){final file=File(videoFile!.path);final size=await file.length();if(size>50*1024*1024)throw Exception('حجم ویدئو باید کمتر از ۵۰ مگابایت باشد.');final ext=videoFile!.name.split('.').last.toLowerCase();final path='${user.id}/${DateTime.now().microsecondsSinceEpoch}.$ext';final mime=videoFile!.mimeType??(ext=='mov'?'video/quicktime':'video/mp4');await c.storage.from('posts').upload(path,file,fileOptions:FileOptions(contentType:mime,upsert:false));videoUrl=c.storage.from('posts').getPublicUrl(path);}
    if(imageFile!=null){final bytes=await imageFile!.readAsBytes();final ext=imageFile!.name.split('.').last.toLowerCase();final path='\${user.id}/\${DateTime.now().microsecondsSinceEpoch}.$ext';
     await c.storage.from('posts').uploadBinary(path,bytes,fileOptions:FileOptions(contentType:imageFile!.mimeType??'image/jpeg'));
     url=c.storage.from('posts').getPublicUrl(path);
    }
-   await c.from('posts').insert({'user_id':user.id,'author_name':p?['full_name']??user.email?.split('@').first??'کاربر','author_avatar':p?['avatar_url'],'content':controller.text.trim(),'image_url':url});
-   controller.clear();if(mounted)setState(()=>imageFile=null);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پست با موفقیت منتشر شد.')));
+   await c.from('posts').insert({'user_id':user.id,'author_name':p?['full_name']??user.email?.split('@').first??'کاربر','author_avatar':p?['avatar_url'],'content':controller.text.trim(),'image_url':url,'video_url':videoUrl});
+   controller.clear();if(mounted)setState(()=>{imageFile=null,videoFile=null});if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پست با موفقیت منتشر شد.')));
   }catch(e){debugPrint('Post publish failed: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('انتشار پست انجام نشد. دوباره تلاش کن.')));}
   finally{if(mounted)setState(()=>uploading=false);}
  }
@@ -300,9 +304,30 @@ class _CreatePostPageState extends State<CreatePostPage>{
   const Text('ایجاد پست',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:18),
   TextField(controller:controller,maxLines:5,minLines:3,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'چه خبر؟ چیزی بنویس...')),
   const SizedBox(height:14),if(imageFile!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(File(imageFile!.path),height:220,fit:BoxFit.cover)),
+  if(videoFile!=null)ListTile(leading:const Icon(Icons.video_file),title:Text(videoFile!.name),subtitle:const Text('ویدئو انتخاب شد')),
+  OutlinedButton.icon(onPressed:uploading?null:_pickVideo,icon:const Icon(Icons.video_library_outlined),label:const Text('انتخاب ویدئو از گالری (حداکثر ۶۰ ثانیه)')),
   OutlinedButton.icon(onPressed:uploading?null:_pick,icon:const Icon(Icons.photo_library_outlined),label:const Text('انتخاب عکس از گالری')),
   const SizedBox(height:12),FilledButton.icon(onPressed:uploading?null:_publish,icon:uploading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.publish),label:Text(uploading?'در حال انتشار...':'انتشار پست'))
  ]));
+}
+
+
+class PostVideoPlayer extends StatefulWidget {
+ final String url;
+ const PostVideoPlayer({super.key,required this.url});
+ @override State<PostVideoPlayer> createState()=>_PostVideoPlayerState();
+}
+class _PostVideoPlayerState extends State<PostVideoPlayer>{
+ late final VideoPlayerController controller;
+ @override void initState(){super.initState();controller=VideoPlayerController.networkUrl(Uri.parse(widget.url))..initialize().then((_){if(mounted)setState((){});});}
+ @override void dispose(){controller.dispose();super.dispose();}
+ @override Widget build(BuildContext context){
+  if(!controller.value.isInitialized)return const SizedBox(height:220,child:Center(child:CircularProgressIndicator()));
+  return AspectRatio(aspectRatio:controller.value.aspectRatio,child:Stack(alignment:Alignment.center,children:[
+   VideoPlayer(controller),
+   IconButton(onPressed:(){setState(()=>controller.value.isPlaying?controller.pause():controller.play());},icon:Icon(controller.value.isPlaying?Icons.pause_circle:Icons.play_circle,color:Colors.white,size:58))
+  ]));
+ }
 }
 
 class StoryChip extends StatelessWidget {
