@@ -267,7 +267,8 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
         if (mounted) setState(() {
           blockedUsers.add(userId);
           following.remove(userId);
-          followerCounts[userId] = ((followerCounts[userId] ?? 1) - 1).clamp(0, 999999);
+          final count = followerCounts[userId] ?? 1;
+          followerCounts[userId] = count > 0 ? count - 1 : 0;
         });
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('کاربر مسدود شد؛ پیام‌های بین شما بسته می‌شود.')));
