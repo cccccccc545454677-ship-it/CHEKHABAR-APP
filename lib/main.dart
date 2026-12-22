@@ -463,11 +463,26 @@ class _DirectChatPageState extends State<DirectChatPage> {
     if (me == null) return;
     try {
       final rows = await Supabase.instance.client.from('messages')
-        .select('id,sender_id,receiver_id,content,created_at')
+        .select('id,sender_id,receiver_id,content,media_path,media_type,created_at')
         .or('and(sender_id.eq.${me.id},receiver_id.eq.${widget.userId}),and(sender_id.eq.${widget.userId},receiver_id.eq.${me.id})')
         .order('created_at');
+      final hydrated = <Map<String, dynamic>>[];
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw);
+        final path = row['media_path'] as String?;
+        if (path != null && path.isNotEmpty) {
+          try {
+            final signed = await Supabase.instance.client.storage
+              .from('private-messages').createSignedUrl(path, 3600);
+            row['media_url'] = signed;
+          } catch (e) {
+            debugPrint('Create message media URL failed: $e');
+          }
+        }
+        hydrated.add(row);
+      }
       if (!mounted) return;
-      setState(() { messages = List<Map<String, dynamic>>.from(rows); loading = false; error = null; });
+      setState(() { messages = hydrated; loading = false; error = null; });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (scrollController.hasClients) {
           scrollController.jumpTo(scrollController.position.maxScrollExtent);
@@ -479,16 +494,18 @@ class _DirectChatPageState extends State<DirectChatPage> {
     }
   }
 
-  Future<void> _sendMessage() async {
+  Future<void> _sendMessage({String? mediaPath, String? mediaType}) async {
     final text = controller.text.trim();
     final me = Supabase.instance.client.auth.currentUser;
-    if (text.isEmpty || me == null || sending) return;
+    if ((text.isEmpty && mediaPath == null) || me == null || sending) return;
     setState(() => sending = true);
     try {
       await Supabase.instance.client.from('messages').insert({
         'sender_id': me.id,
         'receiver_id': widget.userId,
         'content': text,
+        'media_path': mediaPath,
+        'media_type': mediaType,
       });
       controller.clear();
       await _loadMessages();
@@ -498,6 +515,43 @@ class _DirectChatPageState extends State<DirectChatPage> {
         const SnackBar(content: Text('ارسال پیام انجام نشد. دوباره تلاش کن.')));
     } finally {
       if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _pickAndSendMedia({required bool video}) async {
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null || sending) return;
+    try {
+      final picker = ImagePicker();
+      final XFile? file = video
+          ? await picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 2))
+          : await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (file == null) return;
+      final bytes = await file.length();
+      if (bytes > 50 * 1024 * 1024) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('حجم فایل باید کمتر از ۵۰ مگابایت باشد.')));
+        return;
+      }
+      final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (video ? 'mp4' : 'jpg');
+      final path = '${me.id}/${widget.userId}/${DateTime.now().microsecondsSinceEpoch}.$extension';
+      setState(() => sending = true);
+      await Supabase.instance.client.storage.from('private-messages').upload(
+        path, file,
+        fileOptions: FileOptions(
+          contentType: file.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),
+          upsert: false,
+        ),
+      );
+      setState(() => sending = false);
+      await _sendMessage(mediaPath: path, mediaType: video ? 'video' : 'image');
+    } catch (e) {
+      debugPrint('Upload message media failed: $e');
+      if (mounted) {
+        setState(() => sending = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ارسال عکس یا ویدئو انجام نشد.')));
+      }
     }
   }
 
@@ -548,7 +602,27 @@ class _DirectChatPageState extends State<DirectChatPage> {
                           color: mine ? const Color(0xFFDCEBFA) : Colors.white,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Text((message['content'] ?? '').toString()),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (message['media_type'] == 'image' && message['media_url'] != null)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.network(message['media_url'].toString(),
+                                  width: 220, fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Text('نمایش عکس ممکن نیست.')),
+                              ),
+                            if (message['media_type'] == 'video' && message['media_url'] != null)
+                              ChatVideoMessage(url: message['media_url'].toString()),
+                            if ((message['content'] ?? '').toString().isNotEmpty) ...[
+                              if (message['media_path'] != null) const SizedBox(height: 6),
+                              Text((message['content'] ?? '').toString()),
+                            ],
+                            if (message['media_path'] != null && message['media_url'] == null)
+                              const Text('پیوست در دسترس نیست.'),
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -558,6 +632,15 @@ class _DirectChatPageState extends State<DirectChatPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
             child: Row(children: [
+              PopupMenuButton<String>(
+                enabled: !sending,
+                icon: const Icon(Icons.attach_file),
+                onSelected: (kind) => _pickAndSendMedia(video: kind == 'video'),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'image', child: Text('ارسال عکس')),
+                  PopupMenuItem(value: 'video', child: Text('ارسال ویدئو')),
+                ],
+              ),
               Expanded(child: TextField(
                 controller: controller,
                 minLines: 1,
@@ -580,6 +663,46 @@ class _DirectChatPageState extends State<DirectChatPage> {
               ),
             ]),
           ),
+        ),
+      ]),
+    );
+  }
+}
+
+
+class ChatVideoMessage extends StatefulWidget {
+  final String url;
+  const ChatVideoMessage({super.key, required this.url});
+  @override
+  State<ChatVideoMessage> createState() => _ChatVideoMessageState();
+}
+
+class _ChatVideoMessageState extends State<ChatVideoMessage> {
+  late final VideoPlayerController controller;
+  @override
+  void initState() {
+    super.initState();
+    controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..initialize().then((_) { if (mounted) setState(() {}); });
+  }
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.value.isInitialized) {
+      return const SizedBox(width: 220, height: 150,
+        child: Center(child: CircularProgressIndicator()));
+    }
+    return SizedBox(
+      width: 220,
+      child: Column(children: [
+        AspectRatio(aspectRatio: controller.value.aspectRatio,
+          child: VideoPlayer(controller)),
+        IconButton(
+          onPressed: () => setState(() {
+            controller.value.isPlaying ? controller.pause() : controller.play();
+          }),
+          icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
         ),
       ]),
     );
