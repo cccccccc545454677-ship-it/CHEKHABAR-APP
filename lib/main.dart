@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:share_plus/share_plus.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -1174,6 +1175,21 @@ class _FeedPageState extends State<FeedPage>{
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ذخیره پست انجام نشد. دوباره تلاش کن.')));
   }
  }
+ Future<void> _sharePost(Map<String,dynamic> post) async {
+  final author=(post['author_name']??'کاربر').toString();
+  final content=(post['content']??'').toString().trim();
+  final media=(post['video_url']??post['image_url']??'').toString();
+  final postText=StringBuffer('پست از چه خبر؟\nنویسنده: $author');
+  if(content.isNotEmpty) postText.write('\n$content');
+  if(media.isNotEmpty) postText.write('\n$media');
+  try {
+   await Share.share(postText.toString(), subject:'اشتراک‌گذاری پست');
+  } catch(e) {
+   debugPrint('Share post failed: $e');
+   if(mounted) ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content:Text('اشتراک‌گذاری انجام نشد. دوباره تلاش کن.')));
+  }
+ }
  Future<void> _like(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
   try{final row=await c.from('post_likes').select('id').eq('post_id',post['id']).eq('user_id',user.id).maybeSingle();
@@ -1247,7 +1263,7 @@ class _FeedPageState extends State<FeedPage>{
       IconButton(tooltip:savedPostIds.contains(post['id'].toString())?'حذف از ذخیره‌ها':'ذخیره پست',
        onPressed:()=>_toggleSave(post),
        icon:Icon(savedPostIds.contains(post['id'].toString())?Icons.bookmark:Icons.bookmark_border)),
-      const SizedBox(width:8),const Icon(Icons.share_outlined),const SizedBox(width:12)
+      const SizedBox(width:8),IconButton(tooltip:'اشتراک‌گذاری پست',onPressed:()=>_sharePost(post),icon:const Icon(Icons.share_outlined)),const SizedBox(width:12)
      ])
     ]));
    })
