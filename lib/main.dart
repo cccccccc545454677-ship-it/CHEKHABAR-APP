@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:image_picker/image_picker.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -127,7 +129,7 @@ class _HomeShellState extends State<HomeShell> {
       debugPrint('Profile save failed: $e');
     }
   }
-  final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), SimplePage(icon: Icons.add_box_outlined, title: 'ایجاد پست', subtitle: 'انتشار عکس و ویدئو در مرحله بعد تکمیل می‌شود.'), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
+  final pages = const [FeedPage(), SimplePage(icon: Icons.search, title: 'جست‌وجو', subtitle: 'جست‌وجوی افراد و پست‌ها به‌زودی فعال می‌شود.'), CreatePostPage(), SimplePage(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفت‌وگوهای خصوصی در مرحله بعد تکمیل می‌شوند.'), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
@@ -213,22 +215,96 @@ class _ProfilePageState extends State<ProfilePage> {
     ));
   }
 }
-class FeedPage extends StatelessWidget {
-  const FeedPage({super.key});
-  @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('داستان‌ها', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 12),
-    SizedBox(height: 92, child: ListView(scrollDirection: Axis.horizontal, children: const [StoryChip(label: 'داستان شما', add: true), StoryChip(label: 'دوست ۱'), StoryChip(label: 'دوست ۲'), StoryChip(label: 'دوست ۳'), StoryChip(label: 'دوست ۴')])),
-    const SizedBox(height: 18),
-    const Card(child: Padding(padding: EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [CircleAvatar(child: Icon(Icons.person)), SizedBox(width: 10), Text('به چه خبر؟ خوش آمدی', style: TextStyle(fontWeight: FontWeight.bold))]),
-      SizedBox(height: 18), Center(child: Icon(Icons.photo_library_outlined, size: 54, color: Colors.blueGrey)), SizedBox(height: 12),
-      Text('این صفحه شروع شبکه اجتماعی چه خبر؟ است.', style: TextStyle(fontSize: 16)), SizedBox(height: 6),
-      Text('امکانات انتشار پست و نمایش محتوای کاربران در مراحل بعد تکمیل می‌شود.', style: TextStyle(color: Colors.black54)), Divider(height: 28),
-      Row(children: [Icon(Icons.favorite_border), SizedBox(width: 18), Icon(Icons.mode_comment_outlined), SizedBox(width: 18), Icon(Icons.share_outlined)]),
-    ]))),
-  ]);
+class FeedPage extends StatefulWidget {
+ const FeedPage({super.key});
+ @override State<FeedPage> createState()=>_FeedPageState();
 }
+class _FeedPageState extends State<FeedPage>{
+ bool loading=true; List<Map<String,dynamic>> posts=[]; String? error;
+ @override void initState(){super.initState();_load();}
+ Future<void> _load() async {
+  try { final rows=await Supabase.instance.client.from('posts').select().order('created_at',ascending:false);
+   if(mounted)setState(()=>{posts=List<Map<String,dynamic>>.from(rows),loading=false,error=null});
+  }catch(e){if(mounted)setState(()=>{loading=false,error='دریافت پست‌ها انجام نشد. اینترنت را بررسی کن.'});}
+ }
+ Future<void> _like(Map<String,dynamic> post) async {
+  final c=Supabase.instance.client;final user=c.auth.currentUser;if(user==null)return;
+  try{final row=await c.from('post_likes').select('id').eq('post_id',post['id']).eq('user_id',user.id).maybeSingle();
+   if(row==null){await c.from('post_likes').insert({'post_id':post['id'],'user_id':user.id});}
+   else{await c.from('post_likes').delete().eq('id',row['id']);}
+   _load();
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ثبت پسند انجام نشد.')));}
+ }
+ Future<void> _comments(Map<String,dynamic> post) async {
+  final c=Supabase.instance.client;final ctl=TextEditingController();
+  await showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>Padding(
+   padding:EdgeInsets.only(left:16,right:16,top:18,bottom:MediaQuery.of(ctx).viewInsets.bottom+18),
+   child:Column(mainAxisSize:MainAxisSize.min,children:[
+    const Text('نظرها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+    SizedBox(height:240,child:FutureBuilder<List<Map<String,dynamic>>>(
+     future:c.from('post_comments').select().eq('post_id',post['id']).order('created_at').then((r)=>List<Map<String,dynamic>>.from(r)),
+     builder:(ctx,s)=>s.hasData?ListView(children:s.data!.map((v)=>ListTile(title:Text(v['author_name']??'کاربر'),subtitle:Text(v['content']??''))).toList()):const Center(child:CircularProgressIndicator()))),
+    Row(children:[Expanded(child:TextField(controller:ctl,decoration:const InputDecoration(hintText:'نظر خود را بنویس...'))),
+     IconButton(icon:const Icon(Icons.send),onPressed:()async{final user=c.auth.currentUser;final text=ctl.text.trim();if(user==null||text.isEmpty)return;
+      final p=await c.from('profiles').select('full_name').eq('id',user.id).maybeSingle();
+      await c.from('post_comments').insert({'post_id':post['id'],'user_id':user.id,'author_name':p?['full_name']??'کاربر','content':text});
+      ctl.clear();if(ctx.mounted)Navigator.pop(ctx);if(mounted)_comments(post);
+     })])
+   ])));
+  ctl.dispose();
+ }
+ @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(12),children:[
+  const Text('داستان‌ها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:12),
+  SizedBox(height:92,child:ListView(scrollDirection:Axis.horizontal,children:const[StoryChip(label:'داستان شما',add:true),StoryChip(label:'دوست ۱'),StoryChip(label:'دوست ۲')])),
+  const SizedBox(height:14),
+  if(loading)const Center(child:CircularProgressIndicator()),
+  if(error!=null)Text(error!),
+  if(!loading&&posts.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(24),child:Text('هنوز پستی منتشر نشده است. اولین پست را منتشر کن!'))),
+  ...posts.map((post)=>FutureBuilder<List<Map<String,dynamic>>>(
+   future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
+   builder:(ctx,s){final likes=s.data??[];final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
+    return Card(clipBehavior:Clip.antiAlias,margin:const EdgeInsets.only(bottom:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??'')),
+     if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
+     if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
+     Row(children:[IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.red:null)),Text('\${likes.length}'),IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined)),const Spacer(),const Icon(Icons.share_outlined),const SizedBox(width:12)])
+    ]));
+   })
+ ]));
+}
+
+class CreatePostPage extends StatefulWidget{
+ const CreatePostPage({super.key});
+ @override State<CreatePostPage> createState()=>_CreatePostPageState();
+}
+class _CreatePostPageState extends State<CreatePostPage>{
+ final controller=TextEditingController();XFile? imageFile;bool uploading=false;
+ Future<void> _pick()async{final f=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82,maxWidth:1600);if(f!=null&&mounted)setState(()=>imageFile=f);}
+ Future<void> _publish()async{
+  if(uploading)return;if(controller.text.trim().isEmpty&&imageFile==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('متن یا عکس برای پست انتخاب کن.')));return;}
+  setState(()=>uploading=true);
+  try{
+   final c=Supabase.instance.client;final user=c.auth.currentUser!;final p=await c.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle();
+   String? url;
+   if(imageFile!=null){final bytes=await imageFile!.readAsBytes();final ext=imageFile!.name.split('.').last.toLowerCase();final path='\${user.id}/\${DateTime.now().microsecondsSinceEpoch}.$ext';
+    await c.storage.from('posts').uploadBinary(path,bytes,fileOptions:FileOptions(contentType:imageFile!.mimeType??'image/jpeg'));
+    url=c.storage.from('posts').getPublicUrl(path);
+   }
+   await c.from('posts').insert({'user_id':user.id,'author_name':p?['full_name']??user.email?.split('@').first??'کاربر','author_avatar':p?['avatar_url'],'content':controller.text.trim(),'image_url':url});
+   controller.clear();if(mounted)setState(()=>imageFile=null);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پست با موفقیت منتشر شد.')));
+  }catch(e){debugPrint('Post publish failed: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('انتشار پست انجام نشد. دوباره تلاش کن.')));}
+  finally{if(mounted)setState(()=>uploading=false);}
+ }
+ @override void dispose(){controller.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>SingleChildScrollView(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  const Text('ایجاد پست',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:18),
+  TextField(controller:controller,maxLines:5,minLines:3,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'چه خبر؟ چیزی بنویس...')),
+  const SizedBox(height:14),if(imageFile!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(File(imageFile!.path),height:220,fit:BoxFit.cover)),
+  OutlinedButton.icon(onPressed:uploading?null:_pick,icon:const Icon(Icons.photo_library_outlined),label:const Text('انتخاب عکس از گالری')),
+  const SizedBox(height:12),FilledButton.icon(onPressed:uploading?null:_publish,icon:uploading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.publish),label:Text(uploading?'در حال انتشار...':'انتشار پست'))
+ ]));
+}
+
 class StoryChip extends StatelessWidget {
   final String label; final bool add;
   const StoryChip({super.key, required this.label, this.add = false});
