@@ -418,7 +418,7 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
       final blockRows = await client.from('user_blocks')
           .select('blocked_id').eq('blocker_id', me.id);
       final adminBlockRows = await client.rpc('get_admin_blocked_user_ids');
-      final adminBlocked = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
+      final adminBlocked = adminBlockRows.map<String>((r) => r.toString()).toSet();
       final allFollows = await client.from('user_follows')
           .select('follower_id,following_id');
       final myFollowing = <String>{};
@@ -1656,7 +1656,7 @@ class _FeedPageState extends State<FeedPage>{
     }
    }
    final adminBlockRows=await client.rpc('get_admin_blocked_user_ids');
-   final adminBlocked=adminBlockRows.map<String>((r)=>r['blocked_user_id'].toString()).toSet();
+   final adminBlocked=adminBlockRows.map<String>((r)=>r.toString()).toSet();
    final rows=await client.from('posts').select().order('created_at',ascending:false);
    final visibleRows=List<Map<String,dynamic>>.from(rows)
        .where((p)=>!hiddenUsers.contains(p['user_id'].toString()) &&
@@ -2020,7 +2020,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
         reports = reportRows.length;
         recentPosts = List<Map<String, dynamic>>.from(recentPostRows);
         recentReports = List<Map<String, dynamic>>.from(reportRows);
-        adminBlockedUsers = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
+        adminBlockedUsers = adminBlockRows.map<String>((r) => r.toString()).toSet();
         loading = false;
       });
     } catch (e) {
