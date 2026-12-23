@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -1536,17 +1538,28 @@ class _GroupChatPageState extends State<GroupChatPage> {
   Future<void> _loadMessages() async {
     try {
       final rows = await client.from('group_chat_messages')
-        .select('id,group_id,sender_id,content,created_at')
+        .select('id,group_id,sender_id,content,media_path,media_type,created_at')
         .eq('group_id', groupId).order('created_at');
       final ids = rows.map((r) => r['sender_id'].toString()).toSet().toList();
       final profiles = ids.isEmpty ? <dynamic>[] : await client.from('profiles')
         .select('id,full_name,avatar_url').inFilter('id', ids);
       final names = <String,String>{for (final p in profiles)
         p['id'].toString(): (p['full_name'] ?? 'کاربر').toString()};
-      final hydrated = rows.map((r) => <String,dynamic>{
-        ...Map<String,dynamic>.from(r),
-        'sender_name': names[r['sender_id'].toString()] ?? 'کاربر',
-      }).toList();
+      final hydrated = await Future.wait(rows.map((r) async {
+        final item = <String,dynamic>{
+          ...Map<String,dynamic>.from(r),
+          'sender_name': names[r['sender_id'].toString()] ?? 'کاربر',
+        };
+        if (r['media_type'] == 'audio' && r['media_path'] != null) {
+          try {
+            item['audio_url'] = await client.storage.from('group-audio')
+              .createSignedUrl(r['media_path'].toString(), 3600);
+          } catch (e) {
+            debugPrint('Create group audio URL failed: $e');
+          }
+        }
+        return item;
+      }));
       if (mounted) setState(() { messages = hydrated; loading = false; });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (scrollController.hasClients) scrollController.jumpTo(
@@ -1818,6 +1831,65 @@ class _GroupChatPageState extends State<GroupChatPage> {
     }
   }
 
+
+  final AudioRecorder audioRecorder = AudioRecorder();
+  bool recordingAudio = false;
+
+  Future<void> _startAudioRecording() async {
+    try {
+      final allowed = await audioRecorder.hasPermission();
+      if (!allowed) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('برای ضبط پیام صوتی، اجازه میکروفون لازم است.')));
+        return;
+      }
+      final path = '${Directory.systemTemp.path}/group_audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await audioRecorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100),
+        path: path,
+      );
+      if (mounted) setState(() => recordingAudio = true);
+    } catch (e) {
+      debugPrint('Start group audio recording failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('شروع ضبط صدا ممکن نشد.')));
+    }
+  }
+
+  Future<void> _stopAndSendAudio() async {
+    if (!recordingAudio) return;
+    try {
+      final path = await audioRecorder.stop();
+      if (mounted) setState(() => recordingAudio = false);
+      if (path == null) return;
+      final file = File(path);
+      if (!await file.exists() || await file.length() < 500) {
+        if (await file.exists()) await file.delete();
+        return;
+      }
+      final me = client.auth.currentUser;
+      if (me == null) return;
+      final objectPath = '$groupId/${me.id}/${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await client.storage.from('group-audio').upload(
+        objectPath, file,
+        fileOptions: const FileOptions(contentType: 'audio/mp4', upsert: false),
+      );
+      await client.from('group_chat_messages').insert({
+        'group_id': groupId,
+        'sender_id': me.id,
+        'content': 'پیام صوتی',
+        'media_path': objectPath,
+        'media_type': 'audio',
+      });
+      await file.delete();
+      await _loadMessages();
+    } catch (e) {
+      debugPrint('Send group audio failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ارسال پیام صوتی انجام نشد.')));
+    }
+  }
+
   Future<void> _send() async {
     final me = client.auth.currentUser;
     final text = controller.text.trim();
@@ -1842,6 +1914,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
   void dispose() {
     controller.dispose();
     scrollController.dispose();
+    audioRecorder.dispose();
     if (channel != null) client.removeChannel(channel!);
     super.dispose();
   }
@@ -1881,15 +1954,24 @@ class _GroupChatPageState extends State<GroupChatPage> {
                       if (!mine) Text(msg['sender_name'].toString(),
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
                           color: Color(0xFF087E8B))),
-                      Text(msg['content'].toString()),
+                      if (msg['media_type'] == 'audio')
+                        AudioMessageBubble(url: msg['audio_url']?.toString())
+                      else
+                        Text(msg['content'].toString()),
                     ]),
                 ));
             })),
         SafeArea(top: false, child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
           child: Row(children: [
+            IconButton(
+              tooltip: recordingAudio ? 'پایان ضبط و ارسال' : 'ضبط پیام صوتی',
+              onPressed: sending ? null : (recordingAudio ? _stopAndSendAudio : _startAudioRecording),
+              color: recordingAudio ? Colors.red : const Color(0xFF087E8B),
+              icon: Icon(recordingAudio ? Icons.stop_circle_rounded : Icons.mic_rounded),
+            ),
             Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4,
-              decoration: InputDecoration(hintText: 'پیام گروه...',
+              decoration: InputDecoration(hintText: recordingAudio ? 'در حال ضبط صدا...' : 'پیام گروه...',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(24))),
               onSubmitted: (_) => _send())),
             const SizedBox(width: 8),
@@ -1902,6 +1984,65 @@ class _GroupChatPageState extends State<GroupChatPage> {
       ]),
     );
   }
+}
+
+
+class AudioMessageBubble extends StatefulWidget {
+  final String? url;
+  const AudioMessageBubble({super.key, required this.url});
+  @override
+  State<AudioMessageBubble> createState() => _AudioMessageBubbleState();
+}
+
+class _AudioMessageBubbleState extends State<AudioMessageBubble> {
+  final AudioPlayer player = AudioPlayer();
+  PlayerState state = PlayerState.stopped;
+  bool loading = false;
+  StreamSubscription<PlayerState>? subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    subscription = player.onPlayerStateChanged.listen((value) {
+      if (mounted) setState(() => state = value);
+    });
+  }
+
+  Future<void> _toggle() async {
+    if (widget.url == null || loading) return;
+    try {
+      if (state == PlayerState.playing) {
+        await player.pause();
+      } else {
+        setState(() => loading = true);
+        await player.play(UrlSource(widget.url!));
+      }
+    } catch (e) {
+      debugPrint('Play group audio failed: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    subscription?.cancel();
+    player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    IconButton(
+      visualDensity: VisualDensity.compact,
+      onPressed: widget.url == null ? null : _toggle,
+      icon: loading ? const SizedBox(width: 18,height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2))
+        : Icon(state == PlayerState.playing ? Icons.pause_circle_filled
+          : Icons.play_circle_fill, size: 34, color: const Color(0xFF087E8B)),
+    ),
+    const Text('پیام صوتی'),
+  ]);
 }
 
 class DirectChatPage extends StatefulWidget {
