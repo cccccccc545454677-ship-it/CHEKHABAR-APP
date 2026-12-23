@@ -3137,7 +3137,6 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
         const SizedBox(height:48),
         FloatingActionButton.large(heroTag:'end_voice_call',backgroundColor:const Color(0xFFE34D59),foregroundColor:Colors.white,onPressed:()=>Navigator.of(context).pop(),child:const Icon(Icons.call_end,size:32)),
         const SizedBox(height:15),
-        const Text('تماس تصویری هنوز فعال نشده است.',style:TextStyle(color:Colors.white60,fontSize:12)),
        ])))),
       ),
     );
