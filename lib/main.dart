@@ -1597,94 +1597,198 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final name = fullName ?? 'کاربر';
-    return Center(
-      child: loading
-          ? const CircularProgressIndicator()
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      CircleAvatar(
-                        radius: 61,
-                        backgroundColor: const Color(0xFFDCEBFA),
-                        child: CircleAvatar(
-                          key: ValueKey(avatarUrl),
-                          radius: 55,
-                          backgroundColor: const Color(0xFFEAF3FC),
-                          backgroundImage: avatarUrl != null
-                              ? NetworkImage(avatarUrl!) : null,
-                          child: avatarUrl == null
-                              ? const Icon(Icons.person, size: 54, color: Color(0xFF1769AA)) : null,
-                        ),
-                      ),
-                      IconButton.filled(
-                        tooltip: 'تغییر عکس پروفایل',
-                        onPressed: saving ? null : _changeAvatar,
-                        icon: const Icon(Icons.camera_alt),
+    final isAdmin = (Supabase.instance.client.auth.currentUser?.appMetadata['role'] ?? '') == 'admin';
+    return loading
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF142D4E), Color(0xFF087E8B)],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                    borderRadius: BorderRadius.circular(26),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF142D4E).withOpacity(.16),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Text(name, style: const TextStyle(
-                      fontSize: 21, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  Text(email ?? '',
-                      style: const TextStyle(color: Colors.black54)),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Column(
                     children: [
-                      _ProfileStat(
-                        count: followersCount,
-                        label: 'دنبال‌کننده',
-                        onTap: () => _showFollowList(showFollowers: true),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'حساب کاربری من',
+                          style: TextStyle(color: Colors.white.withOpacity(.82), fontSize: 13),
+                        ),
                       ),
-                      const SizedBox(width: 34),
-                      _ProfileStat(
-                        count: followingCount,
-                        label: 'دنبال‌شونده',
-                        onTap: () => _showFollowList(showFollowers: false),
+                      const SizedBox(height: 18),
+                      Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white.withOpacity(.8), width: 2),
+                            ),
+                            child: CircleAvatar(
+                              key: ValueKey(avatarUrl),
+                              radius: 48,
+                              backgroundColor: const Color(0xFFEAF3FC),
+                              backgroundImage: avatarUrl != null && avatarUrl!.isNotEmpty
+                                  ? NetworkImage(avatarUrl!) : null,
+                              child: avatarUrl == null || avatarUrl!.isEmpty
+                                  ? const Icon(Icons.person, size: 48, color: Color(0xFF1769AA))
+                                  : null,
+                            ),
+                          ),
+                          Material(
+                            color: const Color(0xFFFFA45B),
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              tooltip: 'تغییر عکس پروفایل',
+                              onPressed: saving ? null : _changeAvatar,
+                              icon: const Icon(Icons.camera_alt, color: Colors.white, size: 19),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 13),
+                      Text(name, style: const TextStyle(
+                        color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 5),
+                      Text(email ?? '', style: TextStyle(
+                        color: Colors.white.withOpacity(.78), fontSize: 12)),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(child: _profileMetric(
+                            followersCount.toString(), 'دنبال‌کننده', Icons.people_alt_outlined,
+                            () => _showFollowList(showFollowers: true))),
+                          const SizedBox(width: 10),
+                          Expanded(child: _profileMetric(
+                            followingCount.toString(), 'دنبال‌شونده', Icons.person_add_alt_1,
+                            () => _showFollowList(showFollowers: false))),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: saving ? null : _editName,
-                      icon: const Icon(Icons.edit),
-                      label: const Text('ویرایش نام'),
+                ),
+                const SizedBox(height: 20),
+                const Padding(
+                  padding: EdgeInsets.only(right: 4, bottom: 10),
+                  child: Text('مدیریت حساب', style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF18324F))),
+                ),
+                _profileAction(
+                  icon: Icons.edit_outlined,
+                  title: 'ویرایش نام نمایشی',
+                  subtitle: 'نامی که دیگران در چه خبر می‌بینند',
+                  onTap: saving ? null : _editName,
+                ),
+                _profileAction(
+                  icon: Icons.photo_camera_back_outlined,
+                  title: 'تغییر عکس پروفایل',
+                  subtitle: 'انتخاب تصویر تازه از گالری',
+                  onTap: saving ? null : _changeAvatar,
+                ),
+                if (isAdmin) ...[
+                  const SizedBox(height: 8),
+                  _profileAction(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: 'پنل مدیریت',
+                    subtitle: 'مدیریت و بررسی کاربران برنامه',
+                    accent: const Color(0xFF087E8B),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AdminPanelPage()),
                     ),
                   ),
-                  if ((Supabase.instance.client.auth.currentUser?.appMetadata['role'] ?? '') == 'admin') ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const AdminPanelPage()),
-                        ),
-                        icon: const Icon(Icons.admin_panel_settings_outlined),
-                        label: const Text('پنل مدیریت'),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (saving) ...[
-                    const SizedBox(height: 14),
-                    const CircularProgressIndicator(),
-                  ],
-                  if (error != null) ...[
-                    const SizedBox(height: 16),
-                    Text(error!, textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.red)),
-                  ],
                 ],
-              ),
+                if (saving) ...[
+                  const SizedBox(height: 18),
+                  const Center(child: CircularProgressIndicator()),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(.07),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red)),
+                  ),
+                ],
+              ],
             ),
+          );
+  }
+
+  Widget _profileMetric(String count, String label, IconData icon, VoidCallback onTap) {
+    return Material(
+      color: Colors.white.withOpacity(.13),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          child: Column(
+            children: [
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(height: 5),
+              Text(count, style: const TextStyle(
+                color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+              Text(label, style: TextStyle(color: Colors.white.withOpacity(.8), fontSize: 11)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileAction({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback? onTap,
+    Color accent = const Color(0xFF087E8B),
+  }) {
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: const BorderSide(color: Color(0xFFE6EDF1)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+        leading: Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            color: accent.withOpacity(.10),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: accent),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+        trailing: const Icon(Icons.chevron_left, color: Color(0xFF8293A1)),
+        onTap: onTap,
+      ),
     );
   }
 }
