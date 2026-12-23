@@ -1083,6 +1083,44 @@ class _NotificationsPageState extends State<NotificationsPage> {
  );
 }
 
+
+class AppSettingsPage extends StatefulWidget {
+ const AppSettingsPage({super.key});
+ @override State<AppSettingsPage> createState()=>_AppSettingsPageState();
+}
+class _AppSettingsPageState extends State<AppSettingsPage> {
+ bool notificationsEnabled=true;
+ bool soundEnabled=true;
+ @override Widget build(BuildContext context)=>Scaffold(
+  backgroundColor:const Color(0xFFF2F6F8),
+  appBar:AppBar(backgroundColor:const Color(0xFFF2F6F8),elevation:0,title:const Text('تنظیمات',style:TextStyle(fontWeight:FontWeight.w900,color:Color(0xFF173B5E)))),
+  body:ListView(padding:const EdgeInsets.all(16),children:[
+   Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF173B5E),Color(0xFF168C91)]),borderRadius:BorderRadius.circular(22)),
+    child:const Row(children:[Icon(Icons.tune_rounded,color:Colors.white,size:36),SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('تنظیمات چه خبر؟',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.bold)),Text('مدیریت تجربه استفاده از برنامه',style:TextStyle(color:Colors.white70,fontSize:12))]))])),
+   const SizedBox(height:20),
+   const Text('اعلان‌ها',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900,color:Color(0xFF173B5E))),
+   const SizedBox(height:8),
+   _tile(Icons.notifications_active_outlined,'دریافت اعلان‌ها','روشن یا خاموش کردن اعلان‌های داخل برنامه',
+    trailing:Switch(value:notificationsEnabled,activeColor:const Color(0xFF168C91),onChanged:(v)=>setState(()=>notificationsEnabled=v))),
+   _tile(Icons.volume_up_outlined,'صدای اعلان','کنترل صدای اعلان‌ها',
+    trailing:Switch(value:soundEnabled,activeColor:const Color(0xFF168C91),onChanged:(v)=>setState(()=>soundEnabled=v))),
+   const SizedBox(height:18),
+   const Text('اطلاعات برنامه',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900,color:Color(0xFF173B5E))),
+   const SizedBox(height:8),
+   _tile(Icons.info_outline_rounded,'درباره چه خبر؟','شبکه اجتماعی چه خبر؟',trailing:const Icon(Icons.chevron_left,color:Color(0xFF8293A1))),
+   _tile(Icons.verified_outlined,'نسخه برنامه','نسخه فعلی',trailing:const Text('در حال توسعه',style:TextStyle(color:Color(0xFF087F78),fontSize:12,fontWeight:FontWeight.bold))),
+   const SizedBox(height:16),
+   const Text('تغییرات این صفحه فعلاً در همین اجرای برنامه اعمال می‌شوند؛ ذخیره دائمی تنظیمات هنوز پیاده‌سازی نشده است.',textAlign:TextAlign.center,style:TextStyle(fontSize:11,color:Colors.black54,height:1.5)),
+  ]),
+ );
+ Widget _tile(IconData icon,String title,String subtitle,{required Widget trailing})=>Container(
+  margin:const EdgeInsets.only(bottom:9),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(17),border:Border.all(color:const Color(0xFFE5ECEF))),
+  child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:5),
+   leading:Container(width:42,height:42,decoration:BoxDecoration(color:const Color(0xFFE5F3F1),borderRadius:BorderRadius.circular(13)),child:Icon(icon,color:const Color(0xFF087F78))),
+   title:Text(title,style:const TextStyle(fontWeight:FontWeight.w800,color:Color(0xFF173B5E),fontSize:14)),
+   subtitle:Text(subtitle,style:const TextStyle(fontSize:11)),trailing:trailing));
+}
+
 class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key});
   @override
@@ -1951,6 +1989,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   title: 'تغییر عکس پروفایل',
                   subtitle: 'انتخاب تصویر تازه از گالری',
                   onTap: saving ? null : _changeAvatar,
+                ),
+                _profileAction(
+                  icon: Icons.settings_rounded,
+                  title: 'تنظیمات برنامه',
+                  subtitle: 'اعلان‌ها، ظاهر و اطلاعات برنامه',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AppSettingsPage()),
+                  ),
                 ),
                 if (isAdmin) ...[
                   const SizedBox(height: 8),
