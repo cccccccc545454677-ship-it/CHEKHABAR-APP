@@ -213,9 +213,100 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
     stream: Supabase.instance.client.auth.onAuthStateChange,
     builder: (context, snapshot) => Supabase.instance.client.auth.currentSession == null
-        ? const GoogleLoginPage()
+        ? const AnonymousLoginPage()
         : const MandatoryChannelGate(),
   );
+}
+
+class AnonymousLoginPage extends StatefulWidget {
+  const AnonymousLoginPage({super.key});
+  @override
+  State<AnonymousLoginPage> createState() => _AnonymousLoginPageState();
+}
+
+class _AnonymousLoginPageState extends State<AnonymousLoginPage> {
+  String? error;
+  bool loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _createGuestAccount();
+  }
+
+  Future<void> _createGuestAccount() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      await Supabase.instance.client.auth.signInAnonymously();
+    } on AuthException catch (e) {
+      if (mounted) setState(() => error = 'ساخت حساب انجام نشد: ${e.message}');
+    } catch (e) {
+      debugPrint('Anonymous sign-in failed: $e');
+      if (mounted) setState(() => error = 'اتصال برقرار نشد. اینترنت را بررسی کن و دوباره تلاش کن.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.person_add_alt_1_rounded, size: 64, color: Color(0xFF173B5E)),
+          const SizedBox(height: 18),
+          const Text('خوش آمدی به چه خبر؟', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          const Text('در حال ساخت حساب جدید با نام کاربری عددی هستیم.', textAlign: TextAlign.center),
+          const SizedBox(height: 22),
+          if (loading) const CircularProgressIndicator(),
+          if (error != null) ...[
+            Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _createGuestAccount, child: const Text('تلاش دوباره')),
+          ],
+        ]),
+      ),
+    ),
+  );
+}
+
+Future<void> confirmDeleteAccount(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('حذف کامل حساب؟'),
+      content: const Text('با تأیید، حساب، نام کاربری، پست‌ها، پیام‌ها و اطلاعات مرتبط برای همیشه حذف می‌شوند. دفعه بعد حساب تازه‌ای ساخته می‌شود. این کار قابل بازگشت نیست.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('حذف حساب و خروج'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    final result = await Supabase.instance.client.functions.invoke(
+      'delete-account',
+      method: HttpMethod.post,
+    );
+    if (result.status < 200 || result.status >= 300) {
+      throw Exception('حذف حساب از سرور ناموفق بود.');
+    }
+    await Supabase.instance.client.auth.signOut();
+  } catch (e) {
+    debugPrint('Account deletion failed: $e');
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حذف حساب انجام نشد. اینترنت را بررسی کن و دوباره تلاش کن.')),
+      );
+    }
+  }
 }
 
 class MandatoryChannelGate extends StatefulWidget {
@@ -302,9 +393,7 @@ class _MandatoryChannelGateState extends State<MandatoryChannelGate> {
                     label: const Text('تلاش دوباره'),
                   ),
                   TextButton(
-                    onPressed: () async {
-                      await Supabase.instance.client.auth.signOut();
-                    },
+                    onPressed: () => confirmDeleteAccount(context),
                     child: const Text('خروج از حساب'),
                   ),
                 ]),
@@ -312,154 +401,6 @@ class _MandatoryChannelGateState extends State<MandatoryChannelGate> {
       ),
     );
   }
-}
-
-class GoogleLoginPage extends StatefulWidget {
-  const GoogleLoginPage({super.key});
-  @override
-  State<GoogleLoginPage> createState() => _GoogleLoginPageState();
-}
-class _GoogleLoginPageState extends State<GoogleLoginPage> {
-  bool loading = false;
-  String? error;
-  Future<void> signIn() async {
-    if (loading) return;
-    setState(() { loading = true; error = null; });
-    try {
-      await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'com.chekhabar.app://login-callback',
-      );
-    } on AuthException catch (e) {
-      if (mounted) setState(() => error = 'ورود انجام نشد: ${e.message}');
-    } catch (e) {
-      debugPrint('Google OAuth error: $e');
-      if (mounted) setState(() => error = 'اتصال امن به گوگل انجام نشد. اینترنت را بررسی کن و دوباره تلاش کن.');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEAF3FC), Color(0xFFF7F8FA), Colors.white],
-        ),
-      ),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: const Color(0xFFE5EAF0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.blueGrey.withValues(alpha: 0.09),
-                    blurRadius: 28,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    decoration: BoxDecoration(
-                      color: Colors.black,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 48),
-                  ),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'چه خبر؟',
-                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'به جمع چه خبر؟ خوش آمدی',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'برای دیدن پست‌ها و ارتباط با دیگران، با حساب گوگل وارد شو.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, height: 1.6),
-                  ),
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton.icon(
-                      onPressed: loading ? null : signIn,
-                      icon: loading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.login),
-                      label: Text(loading ? 'در حال اتصال...' : 'ورود با حساب گوگل'),
-                    ),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        error!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.red.shade800, height: 1.5),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lock_outline, size: 15, color: Colors.black45),
-                      SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'ورود امن از طریق حساب گوگل',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: Colors.black45),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'ورود با شماره تلفن در این نسخه وجود ندارد.',
-                    style: TextStyle(fontSize: 11, color: Colors.black38),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class HomeShell extends StatefulWidget {
@@ -516,7 +457,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
         IconButton(
           tooltip: 'خروج از حساب',
-          onPressed: () async { await Supabase.instance.client.auth.signOut(); },
+          onPressed: () => confirmDeleteAccount(context),
           icon: const Icon(Icons.logout_rounded),
         ),
         const SizedBox(width: 4),
