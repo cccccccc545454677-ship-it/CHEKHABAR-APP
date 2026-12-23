@@ -1684,36 +1684,23 @@ class _GroupChatPageState extends State<GroupChatPage> {
                     title: Text((member['full_name'] ?? 'کاربر').toString()),
                     subtitle: Text(role == 'owner' ? 'سازنده گروه'
                       : role == 'admin' ? 'مدیر' : 'عضو'),
-                    trailing: canRemove ? IconButton(
-                      tooltip: 'حذف عضو',
-                      icon: const Icon(Icons.person_remove_alt_1,color: Colors.red),
-                      onPressed: () async {
-                        final ok = await showDialog<bool>(
-                          context: sheetContext,
-                          builder: (dctx) => AlertDialog(
-                            title: const Text('حذف عضو'),
-                            content: Text('آیا ${member['full_name']} از گروه حذف شود؟'),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(dctx,false),
-                                child: const Text('انصراف')),
-                              FilledButton(onPressed: () => Navigator.pop(dctx,true),
-                                child: const Text('حذف')),
-                            ],
-                          ));
-                        if (ok != true) return;
-                        try {
-                          await client.from('group_chat_members')
-                            .delete().eq('group_id', groupId)
-                            .eq('user_id', member['user_id'].toString());
-                          if (sheetContext.mounted) Navigator.pop(sheetContext);
-                          if (mounted) _showMembers();
-                        } catch (e) {
-                          debugPrint('Remove group member failed: $e');
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('حذف عضو انجام نشد.')));
-                        }
-                      },
-                    ) : Icon(isOwnerOrAdmin ? Icons.shield_rounded : Icons.person_outline),
+                    trailing: myRole == 'owner' && role != 'owner'
+                      ? PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'admin') _changeMemberRole(member, 'admin');
+                            if (value == 'member') _changeMemberRole(member, 'member');
+                            if (value == 'remove') _removeGroupMember(member);
+                          },
+                          itemBuilder: (_) => [
+                            if (role == 'member')
+                              const PopupMenuItem(value: 'admin', child: Text('تعیین به‌عنوان مدیر')),
+                            if (role == 'admin')
+                              const PopupMenuItem(value: 'member', child: Text('برداشتن مدیریت')),
+                            if (role == 'member')
+                              const PopupMenuItem(value: 'remove', child: Text('حذف از گروه')),
+                          ],
+                        )
+                      : Icon(isOwnerOrAdmin ? Icons.shield_rounded : Icons.person_outline),
                   );
                 },
               )),
@@ -1725,6 +1712,109 @@ class _GroupChatPageState extends State<GroupChatPage> {
       debugPrint('Load group members failed: $e');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('فهرست اعضا دریافت نشد.')));
+    }
+  }
+
+
+  Future<void> _editGroup() async {
+    try {
+      final me = client.auth.currentUser;
+      final membership = await client.from('group_chat_members')
+        .select('role').eq('group_id', groupId)
+        .eq('user_id', me!.id).maybeSingle();
+      final role = membership?['role']?.toString();
+      if (role != 'owner' && role != 'admin') {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('فقط مدیران می‌توانند اطلاعات گروه را تغییر دهند.')));
+        return;
+      }
+      final nameController = TextEditingController(
+        text: widget.group['name']?.toString() ?? '');
+      final descriptionController = TextEditingController(
+        text: widget.group['description']?.toString() ?? '');
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dctx) => AlertDialog(
+          title: const Text('ویرایش اطلاعات گروه'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nameController, maxLength: 80,
+              decoration: const InputDecoration(labelText: 'نام گروه')),
+            TextField(controller: descriptionController, maxLength: 250,
+              decoration: const InputDecoration(labelText: 'توضیحات')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dctx,false),
+              child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dctx,true),
+              child: const Text('ذخیره')),
+          ],
+        ));
+      if (result == true && nameController.text.trim().isNotEmpty) {
+        await client.rpc('update_group_details', params: {
+          'p_group_id': groupId,
+          'p_name': nameController.text.trim(),
+          'p_description': descriptionController.text.trim(),
+        });
+        if (mounted) setState(() {
+          widget.group['name'] = nameController.text.trim();
+          widget.group['description'] = descriptionController.text.trim();
+        });
+      }
+      nameController.dispose();
+      descriptionController.dispose();
+    } catch (e) {
+      debugPrint('Edit group details failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ویرایش اطلاعات گروه انجام نشد.')));
+    }
+  }
+
+
+  Future<void> _removeGroupMember(Map<String,dynamic> member) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('حذف عضو'),
+        content: Text('آیا ${member['full_name']} از گروه حذف شود؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dctx,false),
+            child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dctx,true),
+            child: const Text('حذف')),
+        ],
+      ));
+    if (ok != true) return;
+    try {
+      await client.from('group_chat_members').delete()
+        .eq('group_id', groupId).eq('user_id', member['user_id'].toString());
+      if (mounted) {
+        Navigator.of(context).pop();
+        _showMembers();
+      }
+    } catch (e) {
+      debugPrint('Remove group member failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حذف عضو انجام نشد.')));
+    }
+  }
+
+  Future<void> _changeMemberRole(Map<String,dynamic> member, String role) async {
+    try {
+      await client.rpc('set_group_member_role', params: {
+        'p_group_id': groupId,
+        'p_user_id': member['user_id'].toString(),
+        'p_role': role,
+      });
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(role == 'admin' ? 'عضو به مدیر ارتقا یافت.' : 'دسترسی مدیریت برداشته شد.')));
+        _showMembers();
+      }
+    } catch (e) {
+      debugPrint('Change group role failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تغییر سمت عضو انجام نشد.')));
     }
   }
 
@@ -1762,6 +1852,8 @@ class _GroupChatPageState extends State<GroupChatPage> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.group['name'].toString()),
         actions: [
+          IconButton(tooltip: 'ویرایش گروه', onPressed: _editGroup,
+            icon: const Icon(Icons.edit_rounded)),
           IconButton(tooltip: 'افزودن عضو', onPressed: _inviteMembers,
             icon: const Icon(Icons.person_add_alt_1)),
           IconButton(tooltip: 'اعضای گروه', onPressed: _showMembers,
