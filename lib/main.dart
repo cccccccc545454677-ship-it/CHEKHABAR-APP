@@ -429,6 +429,16 @@ class _HomeShellState extends State<HomeShell> {
         'avatar_url': metadata['avatar_url'] ?? metadata['picture'],
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      if (user.isAnonymous) {
+        final profile = await Supabase.instance.client.from('profiles')
+            .select('username').eq('id', user.id).single();
+        final numericUsername = profile['username']?.toString();
+        if (numericUsername != null && numericUsername.isNotEmpty &&
+            (metadata['full_name'] == null && metadata['name'] == null)) {
+          await Supabase.instance.client.from('profiles')
+              .update({'full_name': numericUsername}).eq('id', user.id);
+        }
+      }
     } catch (e) {
       debugPrint('Profile save failed: $e');
     }
