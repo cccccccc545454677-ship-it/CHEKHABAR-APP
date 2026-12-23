@@ -33,25 +33,55 @@ class CheKhabarApp extends StatelessWidget {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
-      scaffoldBackgroundColor: const Color(0xFFF7F8FA),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF173B5E),
+        primary: const Color(0xFF173B5E),
+        secondary: const Color(0xFF13A89E),
+        tertiary: const Color(0xFFFF8A65),
+        surface: Colors.white,
+        brightness: Brightness.light,
+      ),
+      scaffoldBackgroundColor: const Color(0xFFF2F6F8),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: Color(0xFF173B5E),
+        elevation: 0,
+        centerTitle: false,
+        surfaceTintColor: Colors.transparent,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 72,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFD9F2EF),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) =>
+          IconThemeData(color: states.contains(WidgetState.selected)
+            ? const Color(0xFF087F78) : const Color(0xFF7C8B98))),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
+          TextStyle(fontSize: 11, fontWeight: states.contains(WidgetState.selected)
+            ? FontWeight.w800 : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+              ? const Color(0xFF087F78) : const Color(0xFF7C8B98))),
+      ),
       textTheme: const TextTheme(
-        bodyLarge: TextStyle(fontSize: 16),
-        bodyMedium: TextStyle(fontSize: 14),
-        bodySmall: TextStyle(fontSize: 12),
-        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        bodyLarge: TextStyle(fontSize: 16, color: Color(0xFF243746)),
+        bodyMedium: TextStyle(fontSize: 14, color: Color(0xFF526575)),
+        bodySmall: TextStyle(fontSize: 12, color: Color(0xFF718391)),
+        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF173B5E)),
+        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF173B5E)),
+        titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF173B5E)),
+        labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         labelMedium: TextStyle(fontSize: 12),
         labelSmall: TextStyle(fontSize: 11),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          backgroundColor: const Color(0xFF173B5E),
+          foregroundColor: Colors.white,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -59,22 +89,30 @@ class CheKhabarApp extends StatelessWidget {
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          side: const BorderSide(color: Color(0xFFD6E1E7)),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 40),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          foregroundColor: const Color(0xFF087F78),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.blueGrey.shade200),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Color(0xFFE0E9ED)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Color(0xFF13A89E), width: 1.5),
         ),
       ),
     ),
@@ -474,15 +512,45 @@ class _HomeShellState extends State<HomeShell> {
   final pages = const [FeedPage(), DiscoverUsersPage(), CreatePostPage(), MessagesPage(), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.bold)), actions: [IconButton(tooltip: 'اعلان‌ها', onPressed: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage())); }, icon: const Icon(Icons.notifications_none)), IconButton(tooltip: 'خروج از حساب', onPressed: () async { await Supabase.instance.client.auth.signOut(); }, icon: const Icon(Icons.logout))]),
+    appBar: AppBar(
+      title: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 36, height: 36,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF173B5E), Color(0xFF13A89E)]),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.forum_rounded, color: Colors.white, size: 21),
+        ),
+        const SizedBox(width: 10),
+        const Text('چه خبر؟', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -0.3)),
+      ]),
+      actions: [
+        IconButton(
+          tooltip: 'اعلان‌ها',
+          onPressed: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage())); },
+          icon: const Icon(Icons.notifications_none_rounded),
+        ),
+        IconButton(
+          tooltip: 'خروج از حساب',
+          onPressed: () async { await Supabase.instance.client.auth.signOut(); },
+          icon: const Icon(Icons.logout_rounded),
+        ),
+        const SizedBox(width: 4),
+      ],
+    ),
     body: pages[index],
-    bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
-      NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
-      NavigationDestination(icon: Icon(Icons.search), label: 'جست‌وجو'),
-      NavigationDestination(icon: Icon(Icons.add_box_outlined), label: 'پست'),
-      NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'پیام‌ها'),
-      NavigationDestination(icon: Icon(Icons.person_outline), label: 'پروفایل'),
-    ]),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: index,
+      onDestinationSelected: (v) => setState(() => index = v),
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'خانه'),
+        NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore_rounded), label: 'کشف'),
+        NavigationDestination(icon: Icon(Icons.add_circle_outline_rounded), selectedIcon: Icon(Icons.add_circle_rounded), label: 'ایجاد'),
+        NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded), label: 'پیام‌ها'),
+        NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'پروفایل'),
+      ],
+    ),
   );
 }
 
