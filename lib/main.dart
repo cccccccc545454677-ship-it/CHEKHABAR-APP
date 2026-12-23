@@ -1525,7 +1525,7 @@ class _ChannelHubPageState extends State<ChannelHubPage> {
       final ids=ms.map((e)=>e['channel_id'].toString()).toSet();
       final data=await db.from('channels').select('id,name,description,created_by,is_public,created_at')
         .eq('is_public',true).order('created_at',ascending:false);
-      if(mounted)setState(()=>{joined=ids,rows=List<Map<String,dynamic>>.from(data),loading=false});
+      if(mounted) setState(() { joined=ids; rows=List<Map<String,dynamic>>.from(data); loading=false; });
     } catch(e){debugPrint('Channel list: $e');if(mounted)setState(()=>loading=false);}
   }
   Future<void> create() async {
@@ -1607,7 +1607,7 @@ class _ChannelPageState extends State<ChannelPage>{
       final me=db.auth.currentUser;
       final m=me==null?null:await db.from('channel_members').select('role').eq('channel_id',id).eq('user_id',me.id).maybeSingle();
       final data=await db.from('channel_messages').select('id,sender_id,content,created_at').eq('channel_id',id).order('created_at');
-      if(mounted)setState(()=>{canPublish=m?['role']=='owner'||m?['role']=='admin',messages=List<Map<String,dynamic>>.from(data),loading=false});
+      if(mounted) setState(() { canPublish=m?['role']=='owner'||m?['role']=='admin'; messages=List<Map<String,dynamic>>.from(data); loading=false; });
     }catch(e){debugPrint('Channel feed: $e');if(mounted)setState(()=>loading=false);}
   }
   Future<void> publish() async {
