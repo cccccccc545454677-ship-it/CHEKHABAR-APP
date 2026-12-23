@@ -1142,7 +1142,10 @@ class _MessagesPageState extends State<MessagesPage> {
   Future<void> _loadContacts() async {
     final client = Supabase.instance.client;
     final me = client.auth.currentUser;
-    if (me == null) return;
+    if (me == null) {
+      if (mounted) setState(() { loading = false; error = 'ابتدا وارد حساب شو.'; });
+      return;
+    }
     if (mounted) setState(() { loading = true; error = null; });
     try {
       final profileRows = await client.from('profiles')
@@ -1167,13 +1170,17 @@ class _MessagesPageState extends State<MessagesPage> {
         final aHas = latest.containsKey(a['id'].toString());
         final bHas = latest.containsKey(b['id'].toString());
         if (aHas != bHas) return aHas ? -1 : 1;
-        return (a['full_name'] ?? '').toString().compareTo((b['full_name'] ?? '').toString());
+        return (a['full_name'] ?? '').toString()
+            .compareTo((b['full_name'] ?? '').toString());
       });
       if (!mounted) return;
       setState(() { contacts = people; lastMessages = latest; loading = false; });
     } catch (e) {
       debugPrint('Load messages contacts failed: $e');
-      if (mounted) setState(() { loading = false; error = 'دریافت پیام‌ها انجام نشد. اینترنت را بررسی کن.'; });
+      if (mounted) setState(() {
+        loading = false;
+        error = 'دریافت پیام‌ها انجام نشد. اینترنت را بررسی کن.';
+      });
     }
   }
 
@@ -1185,12 +1192,16 @@ class _MessagesPageState extends State<MessagesPage> {
         avatarUrl: person['avatar_url'] as String?,
       ),
     ));
-    if (moun  @override
+    if (mounted) _loadContacts();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final filtered = contacts.where((person) {
       final name = (person['full_name'] ?? 'کاربر').toString().toLowerCase();
       return name.contains(searchQuery.trim().toLowerCase());
     }).toList();
+
     return Column(
       children: [
         Container(
@@ -1204,37 +1215,33 @@ class _MessagesPageState extends State<MessagesPage> {
             ),
             borderRadius: BorderRadius.circular(23),
           ),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('گفت‌وگوها', style: TextStyle(
-                      color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                    SizedBox(height: 5),
-                    Text('با دوستانت در ارتباط باش',
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const GroupChatsPage()));
-                  _loadContacts();
-                },
-                tooltip: 'گروه‌ها',
-                icon: const Icon(Icons.groups_rounded, color: Colors.white),
-              ),
-              IconButton(
-                onPressed: _loadContacts,
-                tooltip: 'تازه‌سازی',
-                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-              ),
-              const Icon(Icons.forum_rounded, color: Colors.white, size: 30),
-            ],
-          ),
+          child: Row(children: [
+            const Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('گفت‌وگوها', style: TextStyle(
+                  color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                SizedBox(height: 5),
+                Text('با دوستانت در ارتباط باش',
+                  style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            )),
+            IconButton(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const GroupChatsPage()));
+                if (mounted) _loadContacts();
+              },
+              tooltip: 'گروه‌ها',
+              icon: const Icon(Icons.groups_rounded, color: Colors.white),
+            ),
+            IconButton(
+              onPressed: _loadContacts,
+              tooltip: 'تازه‌سازی',
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+            ),
+            const Icon(Icons.forum_rounded, color: Colors.white, size: 30),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1251,24 +1258,18 @@ class _MessagesPageState extends State<MessagesPage> {
                 borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
-              ),
             ),
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(19, 17, 19, 9),
-          child: Row(
-            children: [
-              const Expanded(child: Text('همه کاربران',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
-                  color: Color(0xFF18324F)))),
-              Text('${filtered.length} نفر',
-                style: const TextStyle(fontSize: 12, color: Colors.black54)),
-            ],
-          ),
+          child: Row(children: [
+            const Expanded(child: Text('همه کاربران',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
+                color: Color(0xFF18324F)))),
+            Text('${filtered.length} نفر',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ]),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -1318,39 +1319,35 @@ class _MessagesPageState extends State<MessagesPage> {
                                       borderRadius: BorderRadius.circular(17),
                                       border: Border.all(color: const Color(0xFFE6EDF1)),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 25,
-                                          backgroundColor: const Color(0xFFEAF3FC),
-                                          backgroundImage: avatar != null && avatar.isNotEmpty
-                                              ? NetworkImage(avatar) : null,
-                                          child: avatar == null || avatar.isEmpty
-                                              ? const Icon(Icons.person, color: Color(0xFF1769AA))
-                                              : null,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text((person['full_name'] ?? 'کاربر').toString(),
-                                                maxLines: 1, overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontWeight: FontWeight.bold,
-                                                  fontSize: 14, color: Color(0xFF18324F))),
-                                              const SizedBox(height: 5),
-                                              Text(last ?? 'برای شروع گفت‌وگو لمس کن',
-                                                maxLines: 1, overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontSize: 12,
-                                                  color: Colors.black54)),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        const Icon(Icons.chevron_left_rounded,
-                                          color: Color(0xFF087E8B)),
-                                      ],
-                                    ),
+                                    child: Row(children: [
+                                      CircleAvatar(
+                                        radius: 25,
+                                        backgroundColor: const Color(0xFFEAF3FC),
+                                        backgroundImage: avatar != null && avatar.isNotEmpty
+                                            ? NetworkImage(avatar) : null,
+                                        child: avatar == null || avatar.isEmpty
+                                            ? const Icon(Icons.person, color: Color(0xFF1769AA))
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text((person['full_name'] ?? 'کاربر').toString(),
+                                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontWeight: FontWeight.bold,
+                                              fontSize: 14, color: Color(0xFF18324F))),
+                                          const SizedBox(height: 5),
+                                          Text(last ?? 'برای شروع گفت‌وگو لمس کن',
+                                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 12,
+                                              color: Colors.black54)),
+                                        ],
+                                      )),
+                                      const SizedBox(width: 8),
+                                      const Icon(Icons.chevron_left_rounded,
+                                        color: Color(0xFF087E8B)),
+                                    ]),
                                   ),
                                 ),
                               );
@@ -1360,12 +1357,8 @@ class _MessagesPageState extends State<MessagesPage> {
         ),
       ],
     );
-  }           ),
-    )),
-  ]);
+  }
 }
-
-
 class GroupChatsPage extends StatefulWidget {
   const GroupChatsPage({super.key});
   @override
