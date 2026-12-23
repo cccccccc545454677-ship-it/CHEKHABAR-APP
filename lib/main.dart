@@ -3060,67 +3060,36 @@ class IncomingVoiceCallPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF123B63),
-    body: SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('تماس صوتی ورودی',
-                style: TextStyle(color: Colors.white70, fontSize: 18)),
-              const SizedBox(height: 32),
-              CircleAvatar(
-                radius:  60,
-                backgroundColor: Colors.white24,
-                backgroundImage: avatarUrl != null && avatarUrl!.isNotEmpty
-                    ? NetworkImage(avatarUrl!)
-                    : null,
-                child: avatarUrl == null || avatarUrl!.isEmpty
-                    ? const Icon(Icons.person, size:  60, color: Colors.white)
-                    : null,
-              ),
-              const SizedBox(height: 24),
-              Text(callerName,
-                style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              const Text('در حال تماس با شما...',
-                style: TextStyle(color: Colors.white70)),
-              const SizedBox(height: 72),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  Column(children: [
-                    FloatingActionButton(
-                      heroTag: 'reject_incoming_call',
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                      onPressed: onReject,
-                      child: const Icon(Icons.call_end),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text('رد تماس', style: TextStyle(color: Colors.white)),
-                  ]),
-                  Column(children: [
-                    FloatingActionButton(
-                      heroTag: 'accept_incoming_call',
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
-                      onPressed: onAccept,
-                      child: const Icon(Icons.call),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text('پاسخ', style: TextStyle(color: Colors.white)),
-                  ]),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+    backgroundColor:const Color(0xFF102E46),
+    body:Container(
+     decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0xFF173B5E),Color(0xFF087F78),Color(0xFF102E46)])),
+     child:SafeArea(child:Padding(padding:const EdgeInsets.all(26),child:Column(children:[
+      const SizedBox(height:35),
+      const Icon(Icons.graphic_eq_rounded,color:Colors.white70,size:30),
+      const SizedBox(height:12),
+      const Text('تماس صوتی ورودی',style:TextStyle(color:Colors.white70,fontSize:16)),
+      const Spacer(),
+      Container(padding:const EdgeInsets.all(6),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:Colors.white38,width:2)),
+       child:CircleAvatar(radius:68,backgroundColor:Colors.white24,backgroundImage:avatarUrl!=null&&avatarUrl!.isNotEmpty?NetworkImage(avatarUrl!):null,
+        child:avatarUrl==null||avatarUrl!.isEmpty?const Icon(Icons.person_rounded,size:66,color:Colors.white):null)),
+      const SizedBox(height:25),
+      Text(callerName,style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)),
+      const SizedBox(height:8),
+      const Text('در حال تماس با شما...',style:TextStyle(color:Colors.white70,fontSize:14)),
+      const Spacer(),
+      Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+       _incomingAction(icon:Icons.call_end,label:'رد تماس',color:const Color(0xFFE34D59),onTap:onReject),
+       _incomingAction(icon:Icons.call,label:'پاسخ',color:const Color(0xFF20B978),onTap:onAccept),
+      ]),
+      const SizedBox(height:35),
+     ]))),
     ),
   );
+  Widget _incomingAction({required IconData icon,required String label,required Color color,required VoidCallback onTap})=>Column(children:[
+   FloatingActionButton(heroTag:label,backgroundColor:color,foregroundColor:Colors.white,onPressed:onTap,child:Icon(icon,size:27)),
+   const SizedBox(height:9),Text(label,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)),
+  ]);
+
 }
 
 class VoiceCallPage extends StatefulWidget {
@@ -3146,70 +3115,30 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF123B63),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF123B63),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text('تماس صوتی'),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircleAvatar(
-                  radius:  60,
-                  backgroundColor: Colors.white24,
-                  backgroundImage: widget.avatarUrl != null && widget.avatarUrl!.isNotEmpty
-                      ? NetworkImage(widget.avatarUrl!)
-                      : null,
-                  child: widget.avatarUrl == null || widget.avatarUrl!.isEmpty
-                      ? const Icon(Icons.person, size:  60, color: Colors.white)
-                      : null,
-                ),
-                const SizedBox(height: 28),
-                Text(widget.userName,
-                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 12),
-                Text(callAccepted ? 'در انتظار اتصال صدا...' : 'در حال فراخوانی...',
-                  style: const TextStyle(color: Colors.white70, fontSize: 16)),
-                const SizedBox(height: 70),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _callControl(
-                      icon: muted ? Icons.mic_off : Icons.mic,
-                      label: 'میکروفون',
-                      active: muted,
-                      onTap: () => setState(() => muted = !muted),
-                    ),
-                    _callControl(
-                      icon: speakerOn ? Icons.volume_up : Icons.volume_down,
-                      label: 'بلندگو',
-                      active: speakerOn,
-                      onTap: () => setState(() => speakerOn = !speakerOn),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 54),
-                FloatingActionButton(
-                  heroTag: 'end_voice_call',
-                  backgroundColor: Colors.red,
-                  foregroundColor: Colors.white,
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Icon(Icons.call_end, size: 30),
-                ),
-                const SizedBox(height: 16),
-                const Text('اتصال تماس هنوز در مرحله آماده‌سازی است.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white60, fontSize: 12)),
-              ],
-            ),
-          ),
-        ),
+      backgroundColor:const Color(0xFF102E46),
+      appBar:AppBar(backgroundColor:Colors.transparent,foregroundColor:Colors.white,elevation:0,title:const Text('تماس صوتی',style:TextStyle(fontWeight:FontWeight.bold))),
+      body:Container(
+       decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0xFF173B5E),Color(0xFF087F78),Color(0xFF102E46)])),
+       child:SafeArea(child:Center(child:Padding(padding:const EdgeInsets.all(25),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        const Icon(Icons.graphic_eq_rounded,color:Colors.white70,size:32),
+        const SizedBox(height:18),
+        Container(padding:const EdgeInsets.all(6),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:Colors.white38,width:2)),
+         child:CircleAvatar(radius:68,backgroundColor:Colors.white24,backgroundImage:widget.avatarUrl!=null&&widget.avatarUrl!.isNotEmpty?NetworkImage(widget.avatarUrl!):null,
+          child:widget.avatarUrl==null||widget.avatarUrl!.isEmpty?const Icon(Icons.person_rounded,size:66,color:Colors.white):null)),
+        const SizedBox(height:24),
+        Text(widget.userName,style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)),
+        const SizedBox(height:9),
+        Text(callAccepted?'در انتظار اتصال صدا...':'در حال فراخوانی...',style:const TextStyle(color:Colors.white70,fontSize:15)),
+        const SizedBox(height:55),
+        Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+         _callControl(icon:muted?Icons.mic_off:Icons.mic,label:'میکروفون',active:muted,onTap:()=>setState(()=>muted=!muted)),
+         _callControl(icon:speakerOn?Icons.volume_up:Icons.volume_down,label:'بلندگو',active:speakerOn,onTap:()=>setState(()=>speakerOn=!speakerOn)),
+        ]),
+        const SizedBox(height:48),
+        FloatingActionButton.large(heroTag:'end_voice_call',backgroundColor:const Color(0xFFE34D59),foregroundColor:Colors.white,onPressed:()=>Navigator.of(context).pop(),child:const Icon(Icons.call_end,size:32)),
+        const SizedBox(height:15),
+        const Text('تماس تصویری هنوز فعال نشده است.',style:TextStyle(color:Colors.white60,fontSize:12)),
+       ])))),
       ),
     );
   }
