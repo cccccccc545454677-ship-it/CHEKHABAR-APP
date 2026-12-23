@@ -955,6 +955,7 @@ class _MessagesPageState extends State<MessagesPage> {
   Map<String, String> lastMessages = {};
   bool loading = true;
   String? error;
+  String searchQuery = '';
 
   @override
   void initState() {
@@ -1008,63 +1009,173 @@ class _MessagesPageState extends State<MessagesPage> {
         avatarUrl: person['avatar_url'] as String?,
       ),
     ));
-    if (mounted) _loadContacts();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-      child: Row(children: [
-        const Expanded(child: Text('پیام‌های خصوصی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
-        IconButton(onPressed: _loadContacts, icon: const Icon(Icons.refresh), tooltip: 'تازه‌سازی'),
-      ]),
-    ),
-    const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Align(alignment: Alignment.centerRight, child: Text('برای شروع گفت‌وگو یکی از کاربران را انتخاب کن.', style: TextStyle(color: Colors.black54))),
-    ),
-    Expanded(child: RefreshIndicator(
-      onRefresh: _loadContacts,
-      child: loading
-        ? const Center(child: CircularProgressIndicator())
-        : error != null
-          ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center))])
-          : contacts.isEmpty
-            ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Center(child: Text('هنوز کاربر دیگری عضو نشده است.')))])
-            : ListView.separated(
-                itemCount: contacts.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final person = contacts[index];
-                  final avatar = person['avatar_url'] as String?;
-                  final id = person['id'].toString();
-                  return Card(
-                    elevation: 0.5,
-                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      side: BorderSide(color: Colors.blueGrey.shade50),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                      leading: CircleAvatar(
-                        radius: 24,
-                        backgroundColor: const Color(0xFFEAF3FC),
-                        backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
-                        child: avatar == null || avatar.isEmpty ? const Icon(Icons.person, color: Color(0xFF1769AA)) : null,
-                      ),
-                      title: Text((person['full_name'] ?? 'کاربر').toString(),
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(lastMessages[id] ?? 'شروع گفت‌وگو',
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                      trailing: const Icon(Icons.chevron_left, color: Color(0xFF1769AA)),
-                      onTap: () => _openChat(person),
-                    ),
-                  );
-                },
+    if (moun  @override
+  Widget build(BuildContext context) {
+    final filtered = contacts.where((person) {
+      final name = (person['full_name'] ?? 'کاربر').toString().toLowerCase();
+      return name.contains(searchQuery.trim().toLowerCase());
+    }).toList();
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF142D4E), Color(0xFF087E8B)],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(23),
+          ),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('گفت‌وگوها', style: TextStyle(
+                      color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 5),
+                    Text('با دوستانت در ارتباط باش',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                ),
               ),
+              IconButton(
+                onPressed: _loadContacts,
+                tooltip: 'تازه‌سازی',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              ),
+              const Icon(Icons.forum_rounded, color: Colors.white, size: 30),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            textAlign: TextAlign.right,
+            onChanged: (value) => setState(() => searchQuery = value),
+            decoration: InputDecoration(
+              hintText: 'جست‌وجوی نام کاربران...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 13),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(19, 17, 19, 9),
+          child: Row(
+            children: [
+              const Expanded(child: Text('همه کاربران',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
+                  color: Color(0xFF18324F)))),
+              Text('${filtered.length} نفر',
+                style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadContacts,
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : error != null
+                    ? ListView(children: [
+                        Padding(padding: const EdgeInsets.all(24),
+                          child: Text(error!, textAlign: TextAlign.center))
+                      ])
+                    : filtered.isEmpty
+                        ? ListView(children: [
+                            Padding(
+                              padding: const EdgeInsets.all(34),
+                              child: Column(children: [
+                                const Icon(Icons.mark_chat_unread_outlined,
+                                  size: 48, color: Color(0xFF8CA2B3)),
+                                const SizedBox(height: 12),
+                                Text(searchQuery.isEmpty
+                                  ? 'هنوز کاربر دیگری عضو نشده است.'
+                                  : 'کاربری با این نام پیدا نشد.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.black54)),
+                              ]),
+                            )
+                          ])
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(14, 2, 14, 18),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final person = filtered[index];
+                              final avatar = person['avatar_url'] as String?;
+                              final id = person['id'].toString();
+                              final last = lastMessages[id];
+                              return Material(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(17),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(17),
+                                  onTap: () => _openChat(person),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 13, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(17),
+                                      border: Border.all(color: const Color(0xFFE6EDF1)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 25,
+                                          backgroundColor: const Color(0xFFEAF3FC),
+                                          backgroundImage: avatar != null && avatar.isNotEmpty
+                                              ? NetworkImage(avatar) : null,
+                                          child: avatar == null || avatar.isEmpty
+                                              ? const Icon(Icons.person, color: Color(0xFF1769AA))
+                                              : null,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text((person['full_name'] ?? 'کاربر').toString(),
+                                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontWeight: FontWeight.bold,
+                                                  fontSize: 14, color: Color(0xFF18324F))),
+                                              const SizedBox(height: 5),
+                                              Text(last ?? 'برای شروع گفت‌وگو لمس کن',
+                                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 12,
+                                                  color: Colors.black54)),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        const Icon(Icons.chevron_left_rounded,
+                                          color: Color(0xFF087E8B)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+          ),
+        ),
+      ],
+    );
+  }           ),
     )),
   ]);
 }
