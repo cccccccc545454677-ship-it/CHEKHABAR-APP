@@ -3204,7 +3204,9 @@ class _FeedPageState extends State<FeedPage>{
          border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:const BorderSide(color:Color(0xFFDCE7EA))),
          contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12)))),
        const SizedBox(width:8),
-       Container decoration:BoxDecoration(color:const Color(0xFF168C91),borderRadius:BorderRadius.circular(14)),
+        Container(
+         decoration:BoxDecoration(color:const Color(0xFF168C91),borderRadius:BorderRadius.circular(14)),
+         child:
        IconButton(color:Colors.white,icon:const Icon(Icons.send_rounded),onPressed:()async{
         final user=c.auth.currentUser;final value=ctl.text.trim();if(user==null||value.isEmpty)return;
         try{
@@ -3213,6 +3215,7 @@ class _FeedPageState extends State<FeedPage>{
          ctl.clear();if(ctx.mounted){Navigator.pop(ctx);if(mounted)_comments(post);}
         }catch(e){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('ارسال نظر انجام نشد.')));}
        }),
+        ),
       ]),
      ]),
     ),
