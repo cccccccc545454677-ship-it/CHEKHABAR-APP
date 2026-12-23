@@ -2139,19 +2139,31 @@ class _StoriesStripState extends State<StoriesStrip> {
  @override Widget build(BuildContext context){
   final me=Supabase.instance.client.auth.currentUser?.id;
   final groups=<String>[];for(final row in stories){final id=row['user_id'].toString();if(!groups.contains(id))groups.add(id);}
-  return SizedBox(height:96,child:loading?const Center(child:SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2))):ListView(scrollDirection:Axis.horizontal,children:[
-   GestureDetector(onTap:uploading?null:()=>showModalBottomSheet(context:context,builder:(ctx)=>SafeArea(child:Wrap(children:[
-    ListTile(leading:const Icon(Icons.photo),title:const Text('انتخاب عکس'),onTap:(){Navigator.pop(ctx);_addStory(video:false);}),
-    ListTile(leading:const Icon(Icons.video_library),title:const Text('انتخاب ویدئو'),onTap:(){Navigator.pop(ctx);_addStory(video:true);}),
-   ]))),child:SizedBox(width:76,child:Column(children:[
-    CircleAvatar(radius:29,backgroundColor:const Color(0xFFE1ECF7),child:uploading?const CircularProgressIndicator():const Icon(Icons.add,color:Color(0xFF1769AA))),
-    const SizedBox(height:5),const Text('داستان شما',style:TextStyle(fontSize:11)),
-   ]))),
-   ...groups.map((id){final profile=people[id]??{};final avatar=profile['avatar_url'] as String?;final name=(profile['full_name']??'کاربر').toString();return GestureDetector(onTap:()=>_openStories(id),child:SizedBox(width:76,child:Column(children:[
-    Container(padding:const EdgeInsets.all(2),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:Colors.blue,width:2)),child:CircleAvatar(radius:27,backgroundImage:avatar!=null&&avatar.isNotEmpty?NetworkImage(avatar):null,child:avatar==null||avatar.isEmpty?const Icon(Icons.person):null)),
-    const SizedBox(height:5),Text(id==me?'داستان شما':name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11)),
-   ])));}),
-  ]));
+  return SizedBox(height:112,child:loading
+   ?const Center(child:SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)))
+   :ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:2),children:[
+    GestureDetector(
+     onTap:uploading?null:()=>showModalBottomSheet(context:context,backgroundColor:Colors.transparent,builder:(ctx)=>Container(
+      decoration:const BoxDecoration(color:Colors.white,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),
+      child:SafeArea(child:Wrap(children:[
+       const Padding(padding:EdgeInsets.fromLTRB(18,18,18,6),child:Text('داستان تازه بساز',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900,color:Color(0xFF173B5E)))),
+       ListTile(leading:const Icon(Icons.photo_outlined,color:Color(0xFF087F78)),title:const Text('انتخاب عکس'),onTap:(){Navigator.pop(ctx);_addStory(video:false);}),
+       ListTile(leading:const Icon(Icons.video_library_outlined,color:Color(0xFF087F78)),title:const Text('انتخاب ویدئو'),subtitle:const Text('حداکثر ۶۰ ثانیه'),onTap:(){Navigator.pop(ctx);_addStory(video:true);}),
+      ])))),
+     child:SizedBox(width:78,child:Column(children:[
+      Container(padding:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:const Color(0xFFFFA45B),width:2)),
+       child:CircleAvatar(radius:27,backgroundColor:const Color(0xFFE5F3F1),child:uploading?const CircularProgressIndicator():const Icon(Icons.add_rounded,size:30,color:Color(0xFF087F78)))),
+      const SizedBox(height:6),const Text('داستان شما',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700)),
+     ]))),
+    ...groups.map((id){
+     final profile=people[id]??{};final avatar=profile['avatar_url'] as String?;final name=(profile['full_name']??'کاربر').toString();
+     return GestureDetector(onTap:()=>_openStories(id),child:SizedBox(width:78,child:Column(children:[
+      Container(padding:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[Color(0xFFFFA45B),Color(0xFF168C91),Color(0xFF173B5E)])),
+       child:CircleAvatar(radius:27,backgroundColor:Colors.white,backgroundImage:avatar!=null&&avatar.isNotEmpty?NetworkImage(avatar):null,child:avatar==null||avatar.isEmpty?const Icon(Icons.person_rounded,color:Color(0xFF173B5E)):null)),
+      const SizedBox(height:6),Text(id==me?'داستان شما':name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,fontWeight:FontWeight.w600)),
+     ])));
+    }),
+   ]));
  }
 }
 
