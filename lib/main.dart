@@ -2490,15 +2490,50 @@ class _CreatePostPageState extends State<CreatePostPage>{
   finally{if(mounted)setState(()=>uploading=false);}
  }
  @override void dispose(){controller.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>SingleChildScrollView(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-  const Text('ایجاد پست',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:18),
-  TextField(controller:controller,maxLines:5,minLines:3,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'چه خبر؟ چیزی بنویس...')),
-  const SizedBox(height:14),if(imageFile!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(File(imageFile!.path),height:220,fit:BoxFit.cover)),
-  if(videoFile!=null)ListTile(leading:const Icon(Icons.video_file),title:Text(videoFile!.name),subtitle:const Text('ویدئو انتخاب شد')),
-  OutlinedButton.icon(onPressed:uploading?null:_pickVideo,icon:const Icon(Icons.video_library_outlined),label:const Text('انتخاب ویدئو از گالری (حداکثر ۶۰ ثانیه)')),
-  OutlinedButton.icon(onPressed:uploading?null:_pick,icon:const Icon(Icons.photo_library_outlined),label:const Text('انتخاب عکس از گالری')),
-  const SizedBox(height:12),FilledButton.icon(onPressed:uploading?null:_publish,icon:uploading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.publish),label:Text(uploading?'در حال انتشار...':'انتشار پست'))
- ]));
+ @override Widget build(BuildContext context)=>SingleChildScrollView(
+  padding:const EdgeInsets.fromLTRB(18,18,18,30),
+  child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   Container(
+    padding:const EdgeInsets.all(20),
+    decoration:BoxDecoration(
+     gradient:const LinearGradient(colors:[Color(0xFF173B55),Color(0xFF168C91)],begin:Alignment.topRight,end:Alignment.bottomLeft),
+     borderRadius:BorderRadius.circular(24)),
+    child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     Icon(Icons.edit_note_rounded,color:Colors.white,size:34),
+     SizedBox(height:10),
+     Text('یک خبر تازه داری؟',style:TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.bold)),
+     SizedBox(height:5),
+     Text('لحظه‌ها و اتفاق‌هایت را با دیگران به اشتراک بگذار.',style:TextStyle(color:Colors.white70,fontSize:13)),
+    ])),
+   const SizedBox(height:20),
+   Container(
+    padding:const EdgeInsets.all(16),
+    decoration:BoxDecoration(color:Theme.of(context).cardColor,borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.black.withValues(alpha:.06))),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     const Text('متن پست',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+     const SizedBox(height:10),
+     TextField(controller:controller,minLines:4,maxLines:8,textDirection:TextDirection.rtl,
+      decoration:InputDecoration(hintText:'چه خبر؟ اینجا بنویس...',filled:true,fillColor:const Color(0xFFF2F6F8),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),contentPadding:const EdgeInsets.all(14))),
+    ])),
+   const SizedBox(height:18),
+   const Text('رسانه پست',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+   const SizedBox(height:10),
+   if(imageFile!=null)ClipRRect(borderRadius:BorderRadius.circular(20),child:Image.file(File(imageFile!.path),height:260,fit:BoxFit.cover))
+   else if(videoFile!=null)Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:const Color(0xFFE8F4F4),borderRadius:BorderRadius.circular(18)),child:Row(children:[const Icon(Icons.video_file_rounded,color:Color(0xFF168C91),size:34),const SizedBox(width:12),Expanded(child:Text(videoFile!.name,maxLines:2,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(()=>videoFile=null),icon:const Icon(Icons.close))]))
+   else Container(padding:const EdgeInsets.symmetric(vertical:28,horizontal:16),decoration:BoxDecoration(color:const Color(0xFFF2F6F8),borderRadius:BorderRadius.circular(20),border:Border.all(color:const Color(0xFFDCE7EA))),child:const Column(children:[Icon(Icons.add_photo_alternate_outlined,size:42,color:Color(0xFF168C91)),SizedBox(height:8),Text('هنوز عکس یا ویدئویی انتخاب نکرده‌ای'),Text('می‌توانی از گالری گوشی انتخاب کنی.',style:TextStyle(color:Colors.black54,fontSize:12))])),
+   const SizedBox(height:12),
+   Row(children:[
+    Expanded(child:OutlinedButton.icon(onPressed:uploading?null:_pick,icon:const Icon(Icons.photo_outlined),label:const Text('انتخاب عکس'),style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:15),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+    const SizedBox(width:10),
+    Expanded(child:OutlinedButton.icon(onPressed:uploading?null:_pickVideo,icon:const Icon(Icons.video_library_outlined),label:const Text('انتخاب ویدئو'),style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:15),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+   ]),
+   const Padding(padding:EdgeInsets.only(top:7),child:Text('مدت ویدئو حداکثر ۶۰ ثانیه و حجم آن حداکثر ۵۰ مگابایت است.',style:TextStyle(color:Colors.black54,fontSize:11))),
+   const SizedBox(height:20),
+   FilledButton.icon(onPressed:uploading?null:_publish,
+    icon:uploading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.send_rounded),
+    label:Text(uploading?'در حال انتشار...':'انتشار پست'),
+    style:FilledButton.styleFrom(backgroundColor:const Color(0xFF168C91),padding:const EdgeInsets.symmetric(vertical:16),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)))),
+  ]));
 }
 
 
