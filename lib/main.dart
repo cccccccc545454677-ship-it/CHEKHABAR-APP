@@ -1019,23 +1019,67 @@ class _NotificationsPageState extends State<NotificationsPage> {
  }
  @override void dispose(){if(channel!=null)Supabase.instance.client.removeChannel(channel!);super.dispose();}
  @override Widget build(BuildContext context)=>Scaffold(
-  appBar:AppBar(title:const Text('اعلان‌ها'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh),tooltip:'تازه‌سازی')]),
-  body:RefreshIndicator(onRefresh:_load,child:loading?const Center(child:CircularProgressIndicator())
-   :error!=null?ListView(children:[Padding(padding:const EdgeInsets.all(24),child:Text(error!,textAlign:TextAlign.center))])
-   :items.isEmpty?ListView(children:const [Padding(padding:EdgeInsets.all(28),child:Center(child:Text('هنوز اعلانی نداری.')))])
-   :ListView.separated(itemCount:items.length,separatorBuilder:(_,__)=>const Divider(height:1),
-    itemBuilder:(context,index){
-     final n=items[index];final actor=n['actor_id']?.toString();final name=actorNames[actor]??'یک کاربر';
-     final type=n['type']=='like'?'پسندیدن':n['type']=='comment'?'نظر جدید':'دنبال‌کننده جدید';
-     return ListTile(
-      leading:CircleAvatar(backgroundColor:n['is_read']==true?Colors.grey.shade200:Colors.blue.shade100,
-       child:Icon(n['type']=='like'?Icons.favorite_border:n['type']=='comment'?Icons.mode_comment_outlined:Icons.person_add_alt_1)),
-      title:Text('$name — $type',style:TextStyle(fontWeight:n['is_read']==true?FontWeight.normal:FontWeight.bold)),
-      subtitle:Text(n['message']??''),
-      trailing:n['is_read']==true?null:const Icon(Icons.circle,size:9,color:Colors.blue),
-      onTap:()=>_markRead(n),
-     );
-    }))
+  backgroundColor:const Color(0xFFF2F6F8),
+  appBar:AppBar(
+   backgroundColor:const Color(0xFFF2F6F8),elevation:0,
+   title:const Text('اعلان‌ها',style:TextStyle(fontWeight:FontWeight.w900,color:Color(0xFF173B5E))),
+   actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh_rounded),tooltip:'تازه‌سازی')],
+  ),
+  body:RefreshIndicator(
+   onRefresh:_load,color:const Color(0xFF168C91),
+   child:ListView(
+    padding:const EdgeInsets.fromLTRB(16,8,16,28),
+    children:[
+     Container(
+      padding:const EdgeInsets.all(20),
+      decoration:BoxDecoration(
+       gradient:const LinearGradient(colors:[Color(0xFF173B5E),Color(0xFF168C91)],begin:Alignment.topRight,end:Alignment.bottomLeft),
+       borderRadius:BorderRadius.circular(23)),
+      child:Row(children:[
+       const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('خبرهای تازه تو',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w900)),
+        SizedBox(height:5),Text('اینجا از اتفاق‌های حساب خودت باخبر می‌شوی.',style:TextStyle(color:Colors.white70,fontSize:12)),
+       ])),
+       const Icon(Icons.notifications_active_outlined,color:Colors.white,size:38),
+      ]),
+     ),
+     const SizedBox(height:20),
+     Row(children:[
+      const Expanded(child:Text('آخرین اعلان‌ها',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900,color:Color(0xFF173B5E)))),
+      if(items.where((n)=>n['is_read']!=true).isNotEmpty)
+       Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:const Color(0xFFDDF2EF),borderRadius:BorderRadius.circular(20)),
+        child:Text('${items.where((n)=>n['is_read']!=true).length} خوانده‌نشده',style:const TextStyle(color:Color(0xFF087F78),fontSize:11,fontWeight:FontWeight.bold))),
+     ]),
+     const SizedBox(height:10),
+     if(loading)const Padding(padding:EdgeInsets.all(30),child:Center(child:CircularProgressIndicator()))
+     else if(error!=null)Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18)),child:Text(error!,textAlign:TextAlign.center))
+     else if(items.isEmpty)Container(padding:const EdgeInsets.symmetric(vertical:38,horizontal:20),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20)),child:const Column(children:[
+      Icon(Icons.notifications_none_rounded,size:48,color:Color(0xFF168C91)),
+      SizedBox(height:12),Text('هنوز اعلانی نداری',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16,color:Color(0xFF173B5E))),
+      SizedBox(height:5),Text('وقتی کسی با پست یا حساب تو تعامل کند، اینجا باخبر می‌شوی.',textAlign:TextAlign.center,style:TextStyle(color:Colors.black54,fontSize:12)),
+     ]))
+     else ...items.map((n){
+      final actor=n['actor_id']?.toString();final name=actorNames[actor]??'یک کاربر';
+      final type=n['type']=='like'?'پسندیدن':n['type']=='comment'?'نظر جدید':'دنبال‌کننده جدید';
+      final icon=n['type']=='like'?Icons.favorite_rounded:n['type']=='comment'?Icons.mode_comment_rounded:Icons.person_add_alt_1_rounded;
+      final unread=n['is_read']!=true;
+      return Container(
+       margin:const EdgeInsets.only(bottom:9),
+       decoration:BoxDecoration(color:unread?const Color(0xFFEAF5F4):Colors.white,borderRadius:BorderRadius.circular(18),border:Border.all(color:unread?const Color(0xFFCBE7E3):const Color(0xFFE5ECEF))),
+       child:ListTile(
+        contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+        leading:Container(width:46,height:46,decoration:BoxDecoration(color:unread?const Color(0xFFD4EEEA):const Color(0xFFF0F3F5),borderRadius:BorderRadius.circular(15)),
+         child:Icon(icon,color:n['type']=='like'?Colors.red:const Color(0xFF087F78))),
+        title:Text('$name — $type',style:TextStyle(fontWeight:unread?FontWeight.w900:FontWeight.w600,color:const Color(0xFF173B5E))),
+        subtitle:Padding(padding:const EdgeInsets.only(top:4),child:Text(n['message']??'',style:const TextStyle(fontSize:12,height:1.4,color:Color(0xFF61727B)))),
+        trailing:unread?const Icon(Icons.circle,size:9,color:Color(0xFF168C91)):const Icon(Icons.check_circle_outline,size:18,color:Color(0xFF9AA8AE)),
+        onTap:()=>_markRead(n),
+       ),
+      );
+     }),
+    ],
+   ),
+  ),
  );
 }
 
