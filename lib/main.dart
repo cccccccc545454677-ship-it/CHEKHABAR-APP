@@ -1220,6 +1220,15 @@ class _MessagesPageState extends State<MessagesPage> {
                 ),
               ),
               IconButton(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const GroupChatsPage()));
+                  _loadContacts();
+                },
+                tooltip: 'گروه‌ها',
+                icon: const Icon(Icons.groups_rounded, color: Colors.white),
+              ),
+              IconButton(
                 onPressed: _loadContacts,
                 tooltip: 'تازه‌سازی',
                 icon: const Icon(Icons.refresh_rounded, color: Colors.white),
@@ -1355,6 +1364,278 @@ class _MessagesPageState extends State<MessagesPage> {
   }           ),
     )),
   ]);
+}
+
+
+class GroupChatsPage extends StatefulWidget {
+  const GroupChatsPage({super.key});
+  @override
+  State<GroupChatsPage> createState() => _GroupChatsPageState();
+}
+
+class _GroupChatsPageState extends State<GroupChatsPage> {
+  final client = Supabase.instance.client;
+  List<Map<String, dynamic>> groups = [];
+  bool loading = true;
+  bool creating = false;
+  RealtimeChannel? channel;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGroups();
+    final me = client.auth.currentUser;
+    if (me != null) {
+      channel = client.channel('my-group-list-${me.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'group_chat_messages',
+          callback: (_) => _loadGroups(),
+        ).subscribe();
+    }
+  }
+
+  Future<void> _loadGroups() async {
+    final me = client.auth.currentUser;
+    if (me == null) return;
+    try {
+      final memberships = await client.from('group_chat_members')
+          .select('group_id').eq('user_id', me.id);
+      final ids = memberships.map((e) => e['group_id'].toString()).toList();
+      if (ids.isEmpty) {
+        if (mounted) setState(() { groups = []; loading = false; });
+        return;
+      }
+      final rows = await client.from('group_chats')
+          .select('id,name,description,created_at')
+          .inFilter('id', ids).order('created_at', ascending: false);
+      if (mounted) setState(() { groups = List<Map<String,dynamic>>.from(rows); loading = false; });
+    } catch (e) {
+      debugPrint('Load groups failed: $e');
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _createGroup() async {
+    final nameController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('ساخت گروه جدید'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: nameController, maxLength: 80,
+            decoration: const InputDecoration(labelText: 'نام گروه')),
+          TextField(controller: descriptionController, maxLength: 250,
+            decoration: const InputDecoration(labelText: 'توضیحات (اختیاری)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, nameController.text.trim()),
+            child: const Text('ایجاد گروه')),
+        ],
+      ),
+    );
+    final description = descriptionController.text.trim();
+    nameController.dispose();
+    descriptionController.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    final me = client.auth.currentUser;
+    if (me == null || creating) return;
+    setState(() => creating = true);
+    try {
+      final created = await client.from('group_chats').insert({
+        'name': name.trim(), 'description': description, 'created_by': me.id,
+      }).select('id').single();
+      final groupId = created['id'].toString();
+      await client.from('group_chat_members').insert({
+        'group_id': groupId, 'user_id': me.id, 'role': 'owner',
+      });
+      await _loadGroups();
+      if (!mounted) return;
+      final group = {'id': groupId, 'name': name.trim(), 'description': description};
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => GroupChatPage(group: group)));
+    } catch (e) {
+      debugPrint('Create group failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ساخت گروه انجام نشد. دوباره تلاش کن.')));
+    } finally {
+      if (mounted) setState(() => creating = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (channel != null) client.removeChannel(channel!);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('گروه‌های من'),
+      actions: [IconButton(onPressed: _loadGroups, icon: const Icon(Icons.refresh))]),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: creating ? null : _createGroup,
+      icon: const Icon(Icons.group_add), label: const Text('ساخت گروه')),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : groups.isEmpty ? const Center(child: Text('هنوز عضو هیچ گروهی نیستی. یک گروه بساز.'))
+      : RefreshIndicator(onRefresh: _loadGroups,
+        child: ListView.separated(
+          padding: const EdgeInsets.all(14), itemCount: groups.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final group = groups[index];
+            return Card(child: ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.groups_rounded)),
+              title: Text(group['name'].toString()),
+              subtitle: Text((group['description'] ?? 'گفت‌وگوی گروهی').toString(),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => GroupChatPage(group: group))),
+            ));
+          },
+        )),
+  );
+}
+
+class GroupChatPage extends StatefulWidget {
+  final Map<String, dynamic> group;
+  const GroupChatPage({super.key, required this.group});
+  @override
+  State<GroupChatPage> createState() => _GroupChatPageState();
+}
+
+class _GroupChatPageState extends State<GroupChatPage> {
+  final client = Supabase.instance.client;
+  final controller = TextEditingController();
+  final scrollController = ScrollController();
+  List<Map<String, dynamic>> messages = [];
+  bool loading = true;
+  bool sending = false;
+  RealtimeChannel? channel;
+
+  String get groupId => widget.group['id'].toString();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+    channel = client.channel('group-chat-$groupId')
+      .onPostgresChanges(event: PostgresChangeEvent.insert,
+        schema: 'public', table: 'group_chat_messages',
+        filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq,
+          column: 'group_id', value: groupId),
+        callback: (_) => _loadMessages())
+      .subscribe();
+  }
+
+  Future<void> _loadMessages() async {
+    try {
+      final rows = await client.from('group_chat_messages')
+        .select('id,group_id,sender_id,content,created_at')
+        .eq('group_id', groupId).order('created_at');
+      final ids = rows.map((r) => r['sender_id'].toString()).toSet().toList();
+      final profiles = ids.isEmpty ? <dynamic>[] : await client.from('profiles')
+        .select('id,full_name,avatar_url').inFilter('id', ids);
+      final names = <String,String>{for (final p in profiles)
+        p['id'].toString(): (p['full_name'] ?? 'کاربر').toString()};
+      final hydrated = rows.map((r) => <String,dynamic>{
+        ...Map<String,dynamic>.from(r),
+        'sender_name': names[r['sender_id'].toString()] ?? 'کاربر',
+      }).toList();
+      if (mounted) setState(() { messages = hydrated; loading = false; });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scrollController.hasClients) scrollController.jumpTo(
+          scrollController.position.maxScrollExtent);
+      });
+    } catch (e) {
+      debugPrint('Load group messages failed: $e');
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final me = client.auth.currentUser;
+    final text = controller.text.trim();
+    if (me == null || text.isEmpty || sending) return;
+    setState(() => sending = true);
+    try {
+      await client.from('group_chat_messages').insert({
+        'group_id': groupId, 'sender_id': me.id, 'content': text,
+      });
+      controller.clear();
+      await _loadMessages();
+    } catch (e) {
+      debugPrint('Send group message failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ارسال پیام گروهی انجام نشد.')));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    scrollController.dispose();
+    if (channel != null) client.removeChannel(channel!);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final myId = client.auth.currentUser?.id;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.group['name'].toString()),
+        actions: [const Padding(padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Icon(Icons.groups_rounded))]),
+      body: Column(children: [
+        Expanded(child: loading ? const Center(child: CircularProgressIndicator())
+          : messages.isEmpty ? const Center(child: Text('اولین پیام گروه را بفرست!'))
+          : ListView.builder(controller: scrollController,
+            padding: const EdgeInsets.all(12), itemCount: messages.length,
+            itemBuilder: (context, index) {
+              final msg = messages[index];
+              final mine = msg['sender_id'] == myId;
+              return Align(alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
+                child: Container(
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.all(12),
+                  constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .78),
+                  decoration: BoxDecoration(
+                    color: mine ? const Color(0xFFDDF2EF) : Colors.white,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: const Color(0xFFE2EAF0))),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!mine) Text(msg['sender_name'].toString(),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+                          color: Color(0xFF087E8B))),
+                      Text(msg['content'].toString()),
+                    ]),
+                ));
+            })),
+        SafeArea(top: false, child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          child: Row(children: [
+            Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4,
+              decoration: InputDecoration(hintText: 'پیام گروه...',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24))),
+              onSubmitted: (_) => _send())),
+            const SizedBox(width: 8),
+            IconButton.filled(onPressed: sending ? null : _send,
+              icon: sending ? const SizedBox(width: 18,height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send)),
+          ]),
+        )),
+      ]),
+    );
+  }
 }
 
 class DirectChatPage extends StatefulWidget {
