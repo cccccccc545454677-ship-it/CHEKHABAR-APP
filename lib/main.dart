@@ -781,102 +781,197 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
     final filtered = users.where((u) =>
       (u['full_name'] ?? 'کاربر').toString().toLowerCase().contains(query)
     ).toList();
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.all(14),
-        child: TextField(
-          controller: searchController,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: 'جست‌وجوی نام کاربران...',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(
-              onPressed: () { searchController.clear(); setState(() {}); },
-              icon: const Icon(Icons.close)),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          padding: const EdgeInsets.fromLTRB(18, 19, 18, 18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF142D4E), Color(0xFF087E8B)],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(23),
+          ),
+          child: Row(
+            children: [
+              const Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('کشف آدم‌های تازه', style: TextStyle(
+                    color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+                  SizedBox(height: 5),
+                  Text('دوستان جدید پیدا کن و دنبالشان کن',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
+              )),
+              IconButton(
+                onPressed: _loadUsers,
+                tooltip: 'تازه‌سازی',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              ),
+              const Icon(Icons.travel_explore_rounded, color: Colors.white, size: 31),
+            ],
           ),
         ),
-      ),
-      if (!loading && error == null)
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: Text('تعداد کاربران: ${filtered.length}',
-              style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            controller: searchController,
+            onChanged: (_) => setState(() {}),
+            textAlign: TextAlign.right,
+            decoration: InputDecoration(
+              hintText: 'جست‌وجوی نام کاربران...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: IconButton(
+                onPressed: () { searchController.clear(); setState(() {}); },
+                icon: const Icon(Icons.close_rounded),
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 13),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: Color(0xFFE2EAF0)),
+              ),
+            ),
+          ),
         ),
-      ),
-      Expanded(child: RefreshIndicator(
-        onRefresh: _loadUsers,
-        child: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-            ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center))])
-            : filtered.isEmpty
-              ? ListView(children: [Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: Center(child: Text(query.isEmpty
-                    ? 'هنوز کاربر دیگری برای نمایش وجود ندارد.'
-                    : 'کاربری با این نام پیدا نشد.')),
-                )])
-              : ListView.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final user = filtered[index];
-                    final id = user['id'].toString();
-                    final name = (user['full_name'] ?? 'کاربر').toString();
-                    final avatar = user['avatar_url'] as String?;
-                    final isFollowing = following.contains(id);
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundImage: avatar != null && avatar.isNotEmpty ? NetworkImage(avatar) : null,
-                        child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
-                      ),
-                      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('دنبال‌کننده: ${followerCounts[id] ?? 0}  •  دنبال‌شونده: ${followingCounts[id] ?? 0}'),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        SizedBox(
-                          width: 112,
-                          child: blockedUsers.contains(id)
-                            ? OutlinedButton(
-                                onPressed: () => _toggleBlock(id),
-                                child: const Text('رفع مسدودی'))
-                            : isFollowing
-                              ? OutlinedButton(
-                                  onPressed: () => _toggleFollow(id),
-                                  child: const Text('دنبال می‌کنی'))
-                              : FilledButton(
-                                  onPressed: () => _toggleFollow(id),
-                                  child: const Text('دنبال کردن')),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: 'گزینه‌های کاربر',
-                          onSelected: (value) {
-                            if (value == 'block') _toggleBlock(id);
-                            if (value == 'report') _reportUser(id, name);
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'block',
-                              child: Text(blockedUsers.contains(id) ? 'رفع مسدودی' : 'مسدود کردن کاربر'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'report',
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(Icons.flag_outlined, color: Colors.orange),
-                                title: Text('گزارش تخلف'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(19, 16, 19, 9),
+          child: Row(children: [
+            const Expanded(child: Text('کاربران پیشنهادی',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
+                color: Color(0xFF18324F)))),
+            Text('${filtered.length} نفر',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ]),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadUsers,
+            child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : error != null
+                ? ListView(children: [
+                    Padding(padding: const EdgeInsets.all(24),
+                      child: Text(error!, textAlign: TextAlign.center))
+                  ])
+                : filtered.isEmpty
+                  ? ListView(children: [
+                      Padding(
+                        padding: const EdgeInsets.all(34),
+                        child: Column(children: [
+                          const Icon(Icons.person_search_rounded,
+                            size: 48, color: Color(0xFF8CA2B3)),
+                          const SizedBox(height: 12),
+                          Text(query.isEmpty
+                            ? 'هنوز کاربر دیگری برای نمایش وجود ندارد.'
+                            : 'کاربری با این نام پیدا نشد.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54)),
+                        ]),
+                      )
+                    ])
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(14, 2, 14, 18),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 9),
+                      itemBuilder: (context, index) {
+                        final user = filtered[index];
+                        final id = user['id'].toString();
+                        final name = (user['full_name'] ?? 'کاربر').toString();
+                        final avatar = user['avatar_url'] as String?;
+                        final isFollowing = following.contains(id);
+                        final isBlocked = blockedUsers.contains(id);
+                        return Container(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFE5EDF1)),
+                          ),
+                          child: Column(children: [
+                            Row(children: [
+                              CircleAvatar(
+                                radius: 25,
+                                backgroundColor: const Color(0xFFEAF3FC),
+                                backgroundImage: avatar != null && avatar.isNotEmpty
+                                  ? NetworkImage(avatar) : null,
+                                child: avatar == null || avatar.isEmpty
+                                  ? const Icon(Icons.person, color: Color(0xFF1769AA))
+                                  : null,
                               ),
+                              const SizedBox(width: 11),
+                              Expanded(child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(name, maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.bold,
+                                      color: Color(0xFF18324F), fontSize: 14)),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    '${followerCounts[id] ?? 0} دنبال‌کننده  •  ${followingCounts[id] ?? 0} دنبال‌شونده',
+                                    style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                                ],
+                              )),
+                              PopupMenuButton<String>(
+                                tooltip: 'گزینه‌های کاربر',
+                                onSelected: (value) {
+                                  if (value == 'block') _toggleBlock(id);
+                                  if (value == 'report') _reportUser(id, name);
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'block',
+                                    child: Text(isBlocked ? 'رفع مسدودی' : 'مسدود کردن کاربر'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'report',
+                                    child: Row(children: [
+                                      Icon(Icons.flag_outlined, color: Colors.orange),
+                                      SizedBox(width: 8),
+                                      Text('گزارش تخلف'),
+                                    ]),
+                                  ),
+                                ],
+                              ),
+                            ]),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: isBlocked
+                                ? OutlinedButton.icon(
+                                    onPressed: () => _toggleBlock(id),
+                                    icon: const Icon(Icons.lock_open_rounded),
+                                    label: const Text('رفع مسدودی'),
+                                  )
+                                : isFollowing
+                                  ? OutlinedButton.icon(
+                                      onPressed: () => _toggleFollow(id),
+                                      icon: const Icon(Icons.check_rounded),
+                                      label: const Text('دنبال می‌کنی'),
+                                    )
+                                  : FilledButton.icon(
+                                      onPressed: () => _toggleFollow(id),
+                                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                                      label: const Text('دنبال کردن'),
+                                    ),
                             ),
-                          ],
-                        ),
-                      ]),
-                    );
-                  },
-                ),
-      )),
-    ]);
+                          ]),
+                        );
+                      },
+                    ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
