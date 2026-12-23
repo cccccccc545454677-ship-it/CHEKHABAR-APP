@@ -1061,9 +1061,13 @@ class _DirectChatPageState extends State<DirectChatPage> {
             tooltip: 'تماس صوتی',
             icon: const Icon(Icons.call),
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('دکمه تماس اضافه شد؛ اتصال و برقراری تماس در مرحله بعد تکمیل می‌شود.')),
-              );
+              Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => VoiceCallPage(
+                  userId: widget.userId,
+                  userName: widget.userName,
+                  avatarUrl: widget.avatarUrl,
+                ),
+              ));
             },
           ),
         ],
@@ -2277,5 +2281,121 @@ class _AdminMetric extends StatelessWidget {
       ]),
     ),
   );
+}
+
+
+class VoiceCallPage extends StatefulWidget {
+  final String userId;
+  final String userName;
+  final String? avatarUrl;
+  const VoiceCallPage({
+    super.key,
+    required this.userId,
+    required this.userName,
+    this.avatarUrl,
+  });
+
+  @override
+  State<VoiceCallPage> createState() => _VoiceCallPageState();
+}
+
+class _VoiceCallPageState extends State<VoiceCallPage> {
+  bool speakerOn = false;
+  bool muted = false;
+  bool callAccepted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF123B63),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF123B63),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text('تماس صوتی'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius:  60,
+                  backgroundColor: Colors.white24,
+                  backgroundImage: widget.avatarUrl != null && widget.avatarUrl!.isNotEmpty
+                      ? NetworkImage(widget.avatarUrl!)
+                      : null,
+                  child: widget.avatarUrl == null || widget.avatarUrl!.isEmpty
+                      ? const Icon(Icons.person, size:  60, color: Colors.white)
+                      : null,
+                ),
+                const SizedBox(height: 28),
+                Text(widget.userName,
+                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                Text(callAccepted ? 'در انتظار اتصال صدا...' : 'در حال فراخوانی...',
+                  style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                const SizedBox(height: 70),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _callControl(
+                      icon: muted ? Icons.mic_off : Icons.mic,
+                      label: 'میکروفون',
+                      active: muted,
+                      onTap: () => setState(() => muted = !muted),
+                    ),
+                    _callControl(
+                      icon: speakerOn ? Icons.volume_up : Icons.volume_down,
+                      label: 'بلندگو',
+                      active: speakerOn,
+                      onTap: () => setState(() => speakerOn = !speakerOn),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 54),
+                FloatingActionButton(
+                  heroTag: 'end_voice_call',
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Icon(Icons.call_end, size: 30),
+                ),
+                const SizedBox(height: 16),
+                const Text('اتصال تماس هنوز در مرحله آماده‌سازی است.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white60, fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _callControl({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return Column(
+      children: [
+        IconButton.filled(
+          onPressed: onTap,
+          style: IconButton.styleFrom(
+            backgroundColor: active ? Colors.white : Colors.white24,
+            foregroundColor: active ? const Color(0xFF123B63) : Colors.white,
+            fixedSize: const Size(58, 58),
+          ),
+          icon: Icon(icon, size: 25),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: const TextStyle(color: Colors.white70)),
+      ],
+    );
+  }
 }
 
