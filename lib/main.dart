@@ -1558,6 +1558,176 @@ class _GroupChatPageState extends State<GroupChatPage> {
     }
   }
 
+
+  Future<List<Map<String, dynamic>>> _getMembers() async {
+    final rows = await client.from('group_chat_members')
+      .select('user_id,role,joined_at').eq('group_id', groupId);
+    final ids = rows.map((r) => r['user_id'].toString()).toList();
+    final profiles = ids.isEmpty ? <dynamic>[] : await client.from('profiles')
+      .select('id,full_name,avatar_url').inFilter('id', ids);
+    final byId = <String,Map<String,dynamic>>{
+      for (final p in profiles) p['id'].toString(): Map<String,dynamic>.from(p)
+    };
+    return rows.map((r) {
+      final id = r['user_id'].toString();
+      return <String,dynamic>{
+        ...Map<String,dynamic>.from(r),
+        'user_id': id,
+        'full_name': byId[id]?['full_name'] ?? 'کاربر',
+        'avatar_url': byId[id]?['avatar_url'],
+      };
+    }).toList();
+  }
+
+  Future<void> _inviteMembers() async {
+    try {
+      final members = await _getMembers();
+      final memberIds = members.map((m) => m['user_id'].toString()).toSet();
+      final me = client.auth.currentUser;
+      final profiles = await client.from('profiles')
+        .select('id,full_name,avatar_url')
+        .neq('id', me?.id ?? '')
+        .order('full_name');
+      final candidates = List<Map<String,dynamic>>.from(profiles)
+        .where((p) => !memberIds.contains(p['id'].toString())).toList();
+      if (!mounted) return;
+      if (candidates.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('کاربر جدیدی برای افزودن وجود ندارد.')));
+        return;
+      }
+      await showModalBottomSheet(
+        context: context, isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(height: MediaQuery.of(sheetContext).size.height * .68,
+            child: Column(children: [
+              const Padding(padding: EdgeInsets.all(16),
+                child: Text('افزودن عضو به گروه',
+                  style: TextStyle(fontSize: 18,fontWeight: FontWeight.bold))),
+              Expanded(child: ListView.builder(
+                itemCount: candidates.length,
+                itemBuilder: (context,index) {
+                  final person = candidates[index];
+                  final avatar = person['avatar_url'] as String?;
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundImage: avatar != null && avatar.isNotEmpty
+                        ? NetworkImage(avatar) : null,
+                      child: avatar == null || avatar.isEmpty
+                        ? const Icon(Icons.person) : null),
+                    title: Text((person['full_name'] ?? 'کاربر').toString()),
+                    trailing: const Icon(Icons.person_add_alt_1,color: Color(0xFF087E8B)),
+                    onTap: () async {
+                      try {
+                        await client.from('group_chat_members').insert({
+                          'group_id': groupId,
+                          'user_id': person['id'].toString(),
+                          'role': 'member',
+                        });
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('${person['full_name'] ?? 'کاربر'} به گروه اضافه شد.')));
+                      } catch (e) {
+                        debugPrint('Invite group member failed: $e');
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('افزودن عضو انجام نشد. دسترسی مدیر گروه را بررسی کن.')));
+                      }
+                    },
+                  );
+                },
+              )),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Load invite candidates failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('فهرست کاربران دریافت نشد.')));
+    }
+  }
+
+  Future<void> _showMembers() async {
+    try {
+      final members = await _getMembers();
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context, isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(height: MediaQuery.of(sheetContext).size.height * .62,
+            child: Column(children: [
+              const Padding(padding: EdgeInsets.all(16),
+                child: Text('اعضای گروه',
+                  style: TextStyle(fontSize: 18,fontWeight: FontWeight.bold))),
+              Expanded(child: ListView.builder(
+                itemCount: members.length,
+                itemBuilder: (context,index) {
+                  final member = members[index];
+                  final role = member['role'].toString();
+                  final isOwnerOrAdmin = role == 'owner' || role == 'admin';
+                  final myRole = members.firstWhere(
+                    (m) => m['user_id'] == client.auth.currentUser?.id,
+                    orElse: () => <String,dynamic>{})['role']?.toString();
+                  final canRemove = (myRole == 'owner' || myRole == 'admin')
+                    && role == 'member';
+                  final avatar = member['avatar_url'] as String?;
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundImage: avatar != null && avatar.isNotEmpty
+                        ? NetworkImage(avatar) : null,
+                      child: avatar == null || avatar.isEmpty
+                        ? const Icon(Icons.person) : null),
+                    title: Text((member['full_name'] ?? 'کاربر').toString()),
+                    subtitle: Text(role == 'owner' ? 'سازنده گروه'
+                      : role == 'admin' ? 'مدیر' : 'عضو'),
+                    trailing: canRemove ? IconButton(
+                      tooltip: 'حذف عضو',
+                      icon: const Icon(Icons.person_remove_alt_1,color: Colors.red),
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: sheetContext,
+                          builder: (dctx) => AlertDialog(
+                            title: const Text('حذف عضو'),
+                            content: Text('آیا ${member['full_name']} از گروه حذف شود؟'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dctx,false),
+                                child: const Text('انصراف')),
+                              FilledButton(onPressed: () => Navigator.pop(dctx,true),
+                                child: const Text('حذف')),
+                            ],
+                          ));
+                        if (ok != true) return;
+                        try {
+                          await client.from('group_chat_members')
+                            .delete().eq('group_id', groupId)
+                            .eq('user_id', member['user_id'].toString());
+                          if (sheetContext.mounted) Navigator.pop(sheetContext);
+                          if (mounted) _showMembers();
+                        } catch (e) {
+                          debugPrint('Remove group member failed: $e');
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('حذف عضو انجام نشد.')));
+                        }
+                      },
+                    ) : Icon(isOwnerOrAdmin ? Icons.shield_rounded : Icons.person_outline),
+                  );
+                },
+              )),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Load group members failed: $e');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('فهرست اعضا دریافت نشد.')));
+    }
+  }
+
   Future<void> _send() async {
     final me = client.auth.currentUser;
     final text = controller.text.trim();
@@ -1591,8 +1761,12 @@ class _GroupChatPageState extends State<GroupChatPage> {
     final myId = client.auth.currentUser?.id;
     return Scaffold(
       appBar: AppBar(title: Text(widget.group['name'].toString()),
-        actions: [const Padding(padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Icon(Icons.groups_rounded))]),
+        actions: [
+          IconButton(tooltip: 'افزودن عضو', onPressed: _inviteMembers,
+            icon: const Icon(Icons.person_add_alt_1)),
+          IconButton(tooltip: 'اعضای گروه', onPressed: _showMembers,
+            icon: const Icon(Icons.groups_rounded)),
+        ]),
       body: Column(children: [
         Expanded(child: loading ? const Center(child: CircularProgressIndicator())
           : messages.isEmpty ? const Center(child: Text('اولین پیام گروه را بفرست!'))
