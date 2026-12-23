@@ -345,10 +345,115 @@ class HomeShell extends StatefulWidget {
 }
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  RealtimeChannel? incomingCallsChannel;
+  final Set<String> _shownIncomingCallIds = <String>{};
+
   @override
   void initState() {
     super.initState();
     _saveUserProfile();
+    _listenForIncomingCalls();
+  }
+
+  Future<void> _listenForIncomingCalls() async {
+    final client = Supabase.instance.client;
+    final me = client.auth.currentUser;
+    if (me == null) return;
+
+    // Check calls that may have arrived just before the realtime listener started.
+    try {
+      final pending = await client.from('voice_calls')
+          .select('id,caller_id')
+          .eq('callee_id', me.id)
+          .eq('status', 'ringing');
+      for (final row in pending) {
+        _showIncomingCall(row['id'].toString(), row['caller_id'].toString());
+      }
+    } catch (e) {
+      debugPrint('Pending call check failed: $e');
+    }
+
+    incomingCallsChannel = client.channel('incoming-voice-calls-${me.id}')
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'voice_calls',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'callee_id',
+          value: me.id,
+        ),
+        callback: (payload) {
+          final row = payload.newRecord;
+          if (row['status'] == 'ringing' && row['id'] != null && row['caller_id'] != null) {
+            _showIncomingCall(row['id'].toString(), row['caller_id'].toString());
+          }
+        },
+      )
+      ..subscribe();
+  }
+
+  Future<void> _showIncomingCall(String callId, String callerId) async {
+    if (!mounted || _shownIncomingCallIds.contains(callId)) return;
+    _shownIncomingCallIds.add(callId);
+
+    final client = Supabase.instance.client;
+    String callerName = 'کاربر';
+    String? avatarUrl;
+    try {
+      final profile = await client.from('profiles')
+          .select('full_name,avatar_url')
+          .eq('id', callerId)
+          .maybeSingle();
+      if (profile != null) {
+        callerName = (profile['full_name'] ?? 'کاربر').toString();
+        avatarUrl = profile['avatar_url']?.toString();
+      }
+    } catch (e) {
+      debugPrint('Caller profile load failed: $e');
+    }
+    if (!mounted) return;
+
+    await Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => IncomingVoiceCallPage(
+        callerName: callerName,
+        avatarUrl: avatarUrl,
+        onAccept: () async {
+          try {
+            await client.from('voice_calls').update({
+              'status': 'accepted',
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            }).eq('id', callId).eq('callee_id', client.auth.currentUser!.id);
+          } catch (e) {
+            debugPrint('Accept call update failed: $e');
+          }
+          if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+        },
+        onReject: () async {
+          try {
+            await client.from('voice_calls').update({
+              'status': 'rejected',
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+              'ended_at': DateTime.now().toUtc().toIso8601String(),
+            }).eq('id', callId).eq('callee_id', client.auth.currentUser!.id);
+          } catch (e) {
+            debugPrint('Reject call update failed: $e');
+          }
+          if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+        },
+      ),
+    ));
+    _shownIncomingCallIds.remove(callId);
+  }
+
+  @override
+  void dispose() {
+    final channel = incomingCallsChannel;
+    if (channel != null) {
+      Supabase.instance.client.removeChannel(channel);
+    }
+    super.dispose();
   }
   Future<void> _saveUserProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
