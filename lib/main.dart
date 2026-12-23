@@ -417,7 +417,7 @@ class _DiscoverUsersPageState extends State<DiscoverUsersPage> {
           .select('following_id').eq('follower_id', me.id);
       final blockRows = await client.from('user_blocks')
           .select('blocked_id').eq('blocker_id', me.id);
-      final adminBlockRows = await client.from('admin_user_blocks').select('blocked_user_id');
+      final adminBlockRows = await client.rpc('get_admin_blocked_user_ids');
       final adminBlocked = adminBlockRows.map<String>((r) => r['blocked_user_id'].toString()).toSet();
       final allFollows = await client.from('user_follows')
           .select('follower_id,following_id');
@@ -1655,7 +1655,7 @@ class _FeedPageState extends State<FeedPage>{
      hiddenUsers.add(other);
     }
    }
-   final adminBlockRows=await client.from('admin_user_blocks').select('blocked_user_id');
+   final adminBlockRows=await client.rpc('get_admin_blocked_user_ids');
    final adminBlocked=adminBlockRows.map<String>((r)=>r['blocked_user_id'].toString()).toSet();
    final rows=await client.from('posts').select().order('created_at',ascending:false);
    final visibleRows=List<Map<String,dynamic>>.from(rows)
@@ -2012,7 +2012,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
       final reportRows = await client.from('user_reports')
           .select('id,reporter_id,reported_user_id,reason,details,status,created_at')
           .order('created_at', ascending: false).limit(30);
-      final adminBlockRows = await client.from('admin_user_blocks').select('blocked_user_id');
+      final adminBlockRows = await client.rpc('get_admin_blocked_user_ids');
       if (!mounted) return;
       setState(() {
         members = memberRows.length;
