@@ -1477,8 +1477,9 @@ class _GroupChatsPageState extends State<GroupChatsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('گروه‌های من'),
-      actions: [IconButton(onPressed: _loadGroups, icon: const Icon(Icons.refresh))]),
+    appBar: AppBar(title: const Text('گروه‌های من'), actions: [
+      IconButton(tooltip: 'کانال‌ها', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChannelHubPage())), icon: const Icon(Icons.campaign_rounded)),
+      IconButton(onPressed: _loadGroups, icon: const Icon(Icons.refresh))]),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: creating ? null : _createGroup,
       icon: const Icon(Icons.group_add), label: const Text('ساخت گروه')),
@@ -1502,6 +1503,139 @@ class _GroupChatsPageState extends State<GroupChatsPage> {
           },
         )),
   );
+}
+
+
+class ChannelHubPage extends StatefulWidget {
+  const ChannelHubPage({super.key});
+  @override
+  State<ChannelHubPage> createState() => _ChannelHubPageState();
+}
+class _ChannelHubPageState extends State<ChannelHubPage> {
+  final db=Supabase.instance.client;
+  List<Map<String,dynamic>> rows=[];
+  Set<String> joined={};
+  bool loading=true, busy=false;
+  String search='';
+  @override void initState(){super.initState(); load();}
+  Future<void> load() async {
+    final me=db.auth.currentUser; if(me==null)return;
+    try {
+      final ms=await db.from('channel_members').select('channel_id').eq('user_id',me.id);
+      final ids=ms.map((e)=>e['channel_id'].toString()).toSet();
+      final data=await db.from('channels').select('id,name,description,created_by,is_public,created_at')
+        .eq('is_public',true).order('created_at',ascending:false);
+      if(mounted)setState(()=>{joined=ids,rows=List<Map<String,dynamic>>.from(data),loading=false});
+    } catch(e){debugPrint('Channel list: $e');if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> create() async {
+    final n=TextEditingController(), d=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('ساخت کانال'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:n,maxLength:80,decoration:const InputDecoration(labelText:'نام کانال')),
+        TextField(controller:d,maxLength:300,decoration:const InputDecoration(labelText:'توضیحات')),
+        const Text('کانال عمومی است و همه کاربران می‌توانند آن را پیدا کنند و عضو شوند.',style:TextStyle(fontSize:12))
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ایجاد'))]));
+    final name=n.text.trim(), desc=d.text.trim(); n.dispose();d.dispose();
+    final me=db.auth.currentUser;
+    if(ok!=true||name.length<2||me==null||busy)return;
+    setState(()=>busy=true);
+    try {
+      final row=await db.from('channels').insert({'name':name,'description':desc,'created_by':me.id,'is_public':true}).select('id').single();
+      final id=row['id'].toString();
+      await db.from('channel_members').insert({'channel_id':id,'user_id':me.id,'role':'owner'});
+      await load();
+      if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>ChannelPage(channel:{'id':id,'name':name,'description':desc,'created_by':me.id})));
+    } catch(e){debugPrint('Create channel: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ساخت کانال انجام نشد.')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> join(Map<String,dynamic> c) async {
+    final me=db.auth.currentUser;if(me==null||busy)return;setState(()=>busy=true);
+    try{
+      await db.from('channel_members').insert({'channel_id':c['id'],'user_id':me.id,'role':'member'});
+      await load();if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>ChannelPage(channel:c)));
+    }catch(e){debugPrint('Join channel: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('عضویت انجام نشد.')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context){
+    final list=rows.where((c)=>c['name'].toString().toLowerCase().contains(search.toLowerCase())).toList();
+    final mine=list.where((c)=>joined.contains(c['id'].toString())).toList();
+    final discover=list.where((c)=>!joined.contains(c['id'].toString())).toList();
+    Widget tile(Map<String,dynamic> c,bool isJoined)=>Card(child:ListTile(
+      leading:const CircleAvatar(child:Icon(Icons.campaign_rounded)),
+      title:Text(c['name'].toString()),
+      subtitle:Text((c['description']??'کانال عمومی').toString(),maxLines:1,overflow:TextOverflow.ellipsis),
+      trailing:isJoined?const Icon(Icons.chevron_left):TextButton(onPressed:busy?null:()=>join(c),child:const Text('عضویت')),
+      onTap:isJoined?()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ChannelPage(channel:c))):null));
+    return Scaffold(appBar:AppBar(title:const Text('کانال‌ها')),
+      floatingActionButton:FloatingActionButton.extended(onPressed:busy?null:create,icon:const Icon(Icons.add),label:const Text('ساخت کانال')),
+      body:Column(children:[
+        Padding(padding:const EdgeInsets.all(14),child:TextField(onChanged:(v)=>setState(()=>search=v),
+          decoration:const InputDecoration(hintText:'جست‌وجوی کانال‌ها',prefixIcon:Icon(Icons.search)))),
+        Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,
+          child:ListView(padding:const EdgeInsets.fromLTRB(12,0,12,90),children:[
+            const Padding(padding:EdgeInsets.all(8),child:Text('کانال‌های من',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
+            if(mine.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('هنوز عضو کانالی نیستی.')),
+            ...mine.map((c)=>tile(c,true)),
+            const Padding(padding:EdgeInsets.fromLTRB(8,20,8,8),child:Text('کشف کانال‌ها',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
+            if(discover.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('کانال عمومی دیگری پیدا نشد.')),
+            ...discover.map((c)=>tile(c,false)),
+          ])))
+      ]));
+  }
+}
+
+class ChannelPage extends StatefulWidget {
+  final Map<String,dynamic> channel;
+  const ChannelPage({super.key,required this.channel});
+  @override State<ChannelPage> createState()=>_ChannelPageState();
+}
+class _ChannelPageState extends State<ChannelPage>{
+  final db=Supabase.instance.client, controller=TextEditingController();
+  List<Map<String,dynamic>> messages=[];
+  bool loading=true,sending=false,canPublish=false;
+  RealtimeChannel? realtime;
+  String get id=>widget.channel['id'].toString();
+  @override void initState(){super.initState();load();realtime=db.channel('channel-feed-$id')
+    .onPostgresChanges(event:PostgresChangeEvent.insert,schema:'public',table:'channel_messages',
+      filter:PostgresChangeFilter(type:PostgresChangeFilterType.eq,column:'channel_id',value:id),callback:(_)=>load()).subscribe();}
+  Future<void> load() async {
+    try{
+      final me=db.auth.currentUser;
+      final m=me==null?null:await db.from('channel_members').select('role').eq('channel_id',id).eq('user_id',me.id).maybeSingle();
+      final data=await db.from('channel_messages').select('id,sender_id,content,created_at').eq('channel_id',id).order('created_at');
+      if(mounted)setState(()=>{canPublish=m?['role']=='owner'||m?['role']=='admin',messages=List<Map<String,dynamic>>.from(data),loading=false});
+    }catch(e){debugPrint('Channel feed: $e');if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> publish() async {
+    final text=controller.text.trim(),me=db.auth.currentUser;if(text.isEmpty||me==null||sending||!canPublish)return;
+    setState(()=>sending=true);
+    try{await db.from('channel_messages').insert({'channel_id':id,'sender_id':me.id,'content':text});controller.clear();await load();}
+    catch(e){debugPrint('Publish channel: $e');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('انتشار مطلب انجام نشد.')));}
+    finally{if(mounted)setState(()=>sending=false);}
+  }
+  Future<void> leave() async {
+    final me=db.auth.currentUser;if(me==null)return;
+    try{await db.from('channel_members').delete().eq('channel_id',id).eq('user_id',me.id);if(mounted)Navigator.pop(context);}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('خروج از کانال انجام نشد.')));}
+  }
+  @override void dispose(){controller.dispose();if(realtime!=null)db.removeChannel(realtime!);super.dispose();}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:Text(widget.channel['name'].toString()),actions:[if(!canPublish)IconButton(tooltip:'خروج از کانال',onPressed:leave,icon:const Icon(Icons.logout))]),
+    body:Column(children:[
+      if((widget.channel['description']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(12),child:Text(widget.channel['description'].toString())),
+      Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,
+        child:messages.isEmpty?ListView(children:const [SizedBox(height:100),Center(child:Text('هنوز مطلبی منتشر نشده است.'))]):
+        ListView.builder(padding:const EdgeInsets.all(12),itemCount:messages.length,itemBuilder:(_,i)=>Card(child:ListTile(
+          leading:const CircleAvatar(child:Icon(Icons.campaign)),title:Text(messages[i]['content'].toString()),subtitle:Text(messages[i]['created_at'].toString())))))),
+      if(canPublish)SafeArea(top:false,child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
+        Expanded(child:TextField(controller:controller,minLines:1,maxLines:4,decoration:const InputDecoration(hintText:'انتشار مطلب در کانال...'))),
+        IconButton.filled(onPressed:sending?null:publish,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send))
+      ])))
+    ]));
 }
 
 class GroupChatPage extends StatefulWidget {
