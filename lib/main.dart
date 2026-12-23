@@ -2246,20 +2246,68 @@ class _FeedPageState extends State<FeedPage>{
  }
  Future<void> _comments(Map<String,dynamic> post) async {
   final c=Supabase.instance.client;final ctl=TextEditingController();
-  await showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>Padding(
-   padding:EdgeInsets.only(left:16,right:16,top:18,bottom:MediaQuery.of(ctx).viewInsets.bottom+18),
-   child:Column(mainAxisSize:MainAxisSize.min,children:[
-    const Text('نظرها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-    SizedBox(height:MediaQuery.of(ctx).size.height*0.38,child:FutureBuilder<List<Map<String,dynamic>>>(
-     future:c.from('post_comments').select().eq('post_id',post['id']).order('created_at').then((r)=>List<Map<String,dynamic>>.from(r)),
-     builder:(ctx,s)=>s.hasData?ListView(children:s.data!.map((v)=>ListTile(title:Text(v['author_name']??'کاربر'),subtitle:Text(v['content']??''))).toList()):const Center(child:CircularProgressIndicator()))),
-    Row(children:[Expanded(child:TextField(controller:ctl,decoration:const InputDecoration(hintText:'نظر خود را بنویس...'))),
-     IconButton(icon:const Icon(Icons.send),onPressed:()async{final user=c.auth.currentUser;final text=ctl.text.trim();if(user==null||text.isEmpty)return;
-      final p=await c.from('profiles').select('full_name').eq('id',user.id).maybeSingle();
-      await c.from('post_comments').insert({'post_id':post['id'],'user_id':user.id,'author_name':p?['full_name']??'کاربر','content':text});
-      ctl.clear();if(ctx.mounted)Navigator.pop(ctx);if(mounted)_comments(post);
-     })])
-   ])));
+  await showModalBottomSheet(context:context,isScrollControlled:true,backgroundColor:Colors.transparent,
+   builder:(ctx)=>Container(
+    height:MediaQuery.of(ctx).size.height*.78,
+    decoration:const BoxDecoration(color:Color(0xFFF7FAFB),borderRadius:BorderRadius.vertical(top:Radius.circular(28))),
+    child:Padding(
+     padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(ctx).viewInsets.bottom+14),
+     child:Column(children:[
+      Container(width:42,height:4,decoration:BoxDecoration(color:const Color(0xFFD4DFE3),borderRadius:BorderRadius.circular(8))),
+      const SizedBox(height:16),
+      Row(children:[
+       const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('گفت‌وگو زیر این پست',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900,color:Color(0xFF173B5E))),
+        SizedBox(height:3),Text('نظرها و دیدگاه‌های کاربران',style:TextStyle(fontSize:12,color:Color(0xFF71818A))),
+       ])),
+       IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close_rounded)),
+      ]),
+      const SizedBox(height:10),
+      Expanded(child:FutureBuilder<List<Map<String,dynamic>>>(
+       future:c.from('post_comments').select().eq('post_id',post['id']).order('created_at'),
+       builder:(ctx,s){
+        if(s.hasError)return const Center(child:Text('بارگذاری نظرها انجام نشد.'));
+        if(!s.hasData)return const Center(child:CircularProgressIndicator());
+        final comments=s.data!;
+        if(comments.isEmpty)return const Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+         Icon(Icons.chat_bubble_outline_rounded,size:42,color:Color(0xFF168C91)),
+         SizedBox(height:10),Text('هنوز نظری نوشته نشده',style:TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
+         Text('اولین دیدگاه را تو بنویس.',style:TextStyle(color:Colors.black54,fontSize:12)),
+        ]));
+        return ListView.separated(itemCount:comments.length,separatorBuilder:(_,__)=>const SizedBox(height:9),
+         itemBuilder:(ctx,i){final v=comments[i];return Container(
+          padding:const EdgeInsets.all(13),
+          decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFE4ECEF))),
+          child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           const CircleAvatar(radius:17,backgroundColor:Color(0xFFE4F3F2),child:Icon(Icons.person_rounded,size:19,color:Color(0xFF087F78))),
+           const SizedBox(width:10),
+           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(v['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.w800,color:Color(0xFF173B5E))),
+            const SizedBox(height:4),Text(v['content']??'',style:const TextStyle(height:1.5,color:Color(0xFF344955))),
+           ])),
+          ]),
+         );});
+       })),
+      const SizedBox(height:12),
+      Row(children:[
+       Expanded(child:TextField(controller:ctl,minLines:1,maxLines:4,textDirection:TextDirection.rtl,
+        decoration:InputDecoration(hintText:'دیدگاهت را بنویس...',filled:true,fillColor:Colors.white,
+         border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:const BorderSide(color:Color(0xFFDCE7EA))),
+         contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12)))),
+       const SizedBox(width:8),
+       Container decoration:BoxDecoration(color:const Color(0xFF168C91),borderRadius:BorderRadius.circular(14)),
+       IconButton(color:Colors.white,icon:const Icon(Icons.send_rounded),onPressed:()async{
+        final user=c.auth.currentUser;final value=ctl.text.trim();if(user==null||value.isEmpty)return;
+        try{
+         final p=await c.from('profiles').select('full_name').eq('id',user.id).maybeSingle();
+         await c.from('post_comments').insert({'post_id':post['id'],'user_id':user.id,'author_name':p?['full_name']??'کاربر','content':value});
+         ctl.clear();if(ctx.mounted){Navigator.pop(ctx);if(mounted)_comments(post);}
+        }catch(e){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('ارسال نظر انجام نشد.')));}
+       }),
+      ]),
+     ]),
+    ),
+   ));
   ctl.dispose();
  }
  @override Widget build(BuildContext context)=>RefreshIndicator(
