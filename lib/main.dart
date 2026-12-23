@@ -1952,69 +1952,161 @@ class _FeedPageState extends State<FeedPage>{
    ])));
   ctl.dispose();
  }
- @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(12),children:[
-  const Align(alignment:Alignment.centerRight,child:Text('داستان‌ها',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
-  const SizedBox(height:12),
-  const StoriesStrip(),
-  Align(alignment:Alignment.centerRight,child:TextButton.icon(
-   onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const SavedPostsPage())),
-   icon:const Icon(Icons.bookmark_outline),label:const Text('پست‌های ذخیره‌شده'),
-  )),
-  const SizedBox(height:6),
-  Padding(
-   padding: const EdgeInsets.only(bottom:12),
-   child: TextField(
-    controller:_postSearchController,
-    onChanged:(_)=>setState((){}),
-    decoration: InputDecoration(
-     hintText:'جست‌وجوی متن پست یا #هشتگ...',
-     prefixIcon:const Icon(Icons.search),
-     suffixIcon:IconButton(
-      tooltip:'پاک کردن جست‌وجو',
-      onPressed:(){_postSearchController.clear();setState((){});},
-      icon:const Icon(Icons.close),
+ @override Widget build(BuildContext context)=>RefreshIndicator(
+  onRefresh:_load,
+  color: const Color(0xFF087F78),
+  child: ListView(
+   padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+   children:[
+    Container(
+     padding: const EdgeInsets.fromLTRB(18,18,18,16),
+     decoration: BoxDecoration(
+      gradient: const LinearGradient(
+       begin: Alignment.topRight,
+       end: Alignment.bottomLeft,
+       colors:[Color(0xFF173B5E),Color(0xFF087F78)],
+      ),
+      borderRadius: BorderRadius.circular(24),
+      boxShadow:[BoxShadow(color:const Color(0xFF173B5E).withValues(alpha:0.14),blurRadius:18,offset:const Offset(0,8))],
      ),
-     border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
+     child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+       const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('دنیای چه خبر؟',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w900)),
+        SizedBox(height:5),
+        Text('تازه‌ترین اتفاق‌ها و پست‌های دوستانت',style:TextStyle(color:Color(0xFFDCEFED),fontSize:12)),
+       ])),
+       Container(width:46,height:46,decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.16),borderRadius:BorderRadius.circular(16)),
+        child:const Icon(Icons.dynamic_feed_rounded,color:Colors.white,size:26)),
+      ]),
+      const SizedBox(height:16),
+      Row(children:[
+       _feedQuickAction(Icons.add_circle_outline,'پست جدید',()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const CreatePostPage()))),
+       const SizedBox(width:9),
+       _feedQuickAction(Icons.bookmark_border,'ذخیره‌ها',()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const SavedPostsPage()))),
+      ]),
+     ]),
     ),
+    const SizedBox(height:20),
+    Row(children:[
+     const Expanded(child:Text('داستان‌ها',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900,color:Color(0xFF173B5E)))),
+     TextButton(onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const CreatePostPage())),
+      child:const Text('افزودن داستان')),
+    ]),
+    const SizedBox(height:4),
+    const StoriesStrip(),
+    const SizedBox(height:16),
+    TextField(
+     controller:_postSearchController,
+     onChanged:(_)=>setState((){}),
+     decoration:InputDecoration(
+      hintText:'جست‌وجوی پست یا هشتگ...',
+      prefixIcon:const Icon(Icons.search_rounded),
+      suffixIcon:IconButton(
+       tooltip:'پاک کردن جست‌وجو',
+       onPressed:(){_postSearchController.clear();setState((){});},
+       icon:const Icon(Icons.close_rounded),
+      ),
+     ),
+    ),
+    const SizedBox(height:16),
+    if(loading)const Padding(padding:EdgeInsets.all(28),child:Center(child:CircularProgressIndicator())),
+    if(error!=null)Container(
+     padding:const EdgeInsets.all(16),
+     decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18)),
+     child:Text(error!,style:const TextStyle(color:Color(0xFFB3261E))),
+    ),
+    if(!loading&&posts.isEmpty)Container(
+     padding:const EdgeInsets.all(24),
+     decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20)),
+     child:const Column(children:[
+      Icon(Icons.forum_outlined,size:42,color:Color(0xFF13A89E)),
+      SizedBox(height:10),
+      Text('هنوز پستی منتشر نشده',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+      SizedBox(height:5),
+      Text('اولین پست را منتشر کن و گفتگو را شروع کن.',textAlign:TextAlign.center),
+     ]),
+    ),
+    if(!loading&&posts.isNotEmpty&&_filteredPosts().isEmpty)
+     const Padding(padding:EdgeInsets.all(22),child:Text('پستی با این عبارت یا هشتگ پیدا نشد.',textAlign:TextAlign.center)),
+    ..._filteredPosts().map((post)=>FutureBuilder<List<Map<String,dynamic>>>(
+     future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
+     builder:(ctx,s){
+      final likes=s.data??[];
+      final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
+      return Card(
+       clipBehavior:Clip.antiAlias,
+       elevation:0,
+       margin:const EdgeInsets.only(bottom:16),
+       color:Colors.white,
+       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22),side:const BorderSide(color:Color(0xFFE5ECEF))),
+       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Padding(
+         padding:const EdgeInsets.fromLTRB(14,12,14,10),
+         child:Row(children:[
+          Container(padding:const EdgeInsets.all(2),decoration:const BoxDecoration(
+           shape:BoxShape.circle,
+           gradient:LinearGradient(colors:[Color(0xFF13A89E),Color(0xFF173B5E)])),
+           child:CircleAvatar(radius:20,backgroundColor:Colors.white,child:const Icon(Icons.person_rounded,color:Color(0xFF173B5E))),
+          ),
+          const SizedBox(width:10),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.w800,color:Color(0xFF173B5E))),
+           const SizedBox(height:2),
+           Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??'',
+            style:const TextStyle(fontSize:10,color:Color(0xFF81909A))),
+          ])),
+          if(post['user_id']==Supabase.instance.client.auth.currentUser?.id)
+           PopupMenuButton<String>(
+            tooltip:'مدیریت پست',
+            onSelected:(v){if(v=='edit')_editPost(post);if(v=='delete')_deletePost(post);},
+            itemBuilder:(_)=>const [
+             PopupMenuItem(value:'edit',child:ListTile(dense:true,leading:Icon(Icons.edit_outlined),title:Text('ویرایش پست'))),
+             PopupMenuItem(value:'delete',child:ListTile(dense:true,leading:Icon(Icons.delete_outline,color:Colors.red),title:Text('حذف پست'))),
+            ],
+           ),
+         ]),
+        ),
+        if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:120,child:Center(child:Text('تصویر بارگذاری نشد')))),
+        if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
+        if((post['content']??'').toString().isNotEmpty)
+         Padding(padding:const EdgeInsets.fromLTRB(16,14,16,8),child:Text(post['content'],style:const TextStyle(height:1.65,color:Color(0xFF344955)))),
+        Padding(
+         padding:const EdgeInsets.fromLTRB(8,2,8,6),
+         child:Row(children:[
+          IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite_rounded:Icons.favorite_border_rounded,color:liked?Colors.red:const Color(0xFF536875))),
+          Text('${likes.length}',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
+          IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined,color:Color(0xFF536875))),
+          const Spacer(),
+          IconButton(tooltip:savedPostIds.contains(post['id'].toString())?'حذف از ذخیره‌ها':'ذخیره پست',
+           onPressed:()=>_toggleSave(post),
+           icon:Icon(savedPostIds.contains(post['id'].toString())?Icons.bookmark_rounded:Icons.bookmark_border_rounded,color:const Color(0xFF087F78))),
+          IconButton(tooltip:'اشتراک‌گذاری پست',onPressed:()=>_sharePost(post),icon:const Icon(Icons.share_outlined,color:Color(0xFF536875))),
+          const SizedBox(width:6),
+         ]),
+        ),
+       ]),
+      );
+     },
+    )),
+   ],
+  ),
+ );
+ Widget _feedQuickAction(IconData icon,String label,VoidCallback onTap)=>Expanded(
+  child:InkWell(
+   onTap:onTap,
+   borderRadius:BorderRadius.circular(14),
+   child:Container(
+    padding:const EdgeInsets.symmetric(horizontal:10,vertical:11),
+    decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.14),borderRadius:BorderRadius.circular(14),border:Border.all(color:Colors.white.withValues(alpha:0.2))),
+    child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+     Icon(icon,color:Colors.white,size:18),const SizedBox(width:7),
+     Text(label,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:12)),
+    ]),
    ),
   ),
-  if(loading)const Center(child:CircularProgressIndicator()),
-  if(error!=null)Text(error!),
-  if(!loading&&posts.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(24),child:Text('هنوز پستی منتشر نشده است. اولین پست را منتشر کن!'))),
-  if(!loading&&posts.isNotEmpty&&_filteredPosts().isEmpty)
-   const Card(child:Padding(padding:EdgeInsets.all(24),child:Text('پستی با این عبارت یا هشتگ پیدا نشد.'))),
-  ..._filteredPosts().map((post)=>FutureBuilder<List<Map<String,dynamic>>>(
-   future:Supabase.instance.client.from('post_likes').select('id,user_id').eq('post_id',post['id']).then((r)=>List<Map<String,dynamic>>.from(r)),
-   builder:(ctx,s){final likes=s.data??[];final liked=likes.any((v)=>v['user_id']==Supabase.instance.client.auth.currentUser?.id);
-    return Card(
-     clipBehavior: Clip.antiAlias,
-     elevation: 1.5,
-     margin: const EdgeInsets.only(bottom: 16),
-     color: Colors.white,
-     shape: RoundedRectangleBorder(
-       borderRadius: BorderRadius.circular(18),
-       side: BorderSide(color: Colors.blueGrey.shade50),
-     ),
-     child: Column(
-       crossAxisAlignment: CrossAxisAlignment.stretch,
-       children: [
-     ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:4),leading:CircleAvatar(backgroundColor:const Color(0xFFEAF3FC),child:const Icon(Icons.person,color:Color(0xFF1769AA))),title:Text(post['author_name']??'کاربر',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(post['created_at']?.toString().substring(0,16).replaceFirst('T',' ')??'',style:const TextStyle(fontSize:11,color:Colors.black54)),trailing:post['user_id']==Supabase.instance.client.auth.currentUser?.id?PopupMenuButton<String>(tooltip:'مدیریت پست',onSelected:(v){if(v=='edit')_editPost(post);if(v=='delete')_deletePost(post);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:ListTile(dense:true,leading:Icon(Icons.edit_outlined),title:Text('ویرایش پست'))),PopupMenuItem(value:'delete',child:ListTile(dense:true,leading:Icon(Icons.delete_outline,color:Colors.red),title:Text('حذف پست')))]):null),
-     if(post['image_url']!=null)Image.network(post['image_url'],fit:BoxFit.cover,errorBuilder:(c,e,s)=>const SizedBox(height:100,child:Center(child:Text('تصویر بارگذاری نشد')))),
-     if(post['video_url']!=null)PostVideoPlayer(url:post['video_url']),
-     if((post['content']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(14),child:Text(post['content'])),
-     Row(children:[
-      IconButton(onPressed:()=>_like(post),icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.red:null)),
-      Text('${likes.length}'),
-      IconButton(onPressed:()=>_comments(post),icon:const Icon(Icons.mode_comment_outlined)),
-      const Spacer(),
-      IconButton(tooltip:savedPostIds.contains(post['id'].toString())?'حذف از ذخیره‌ها':'ذخیره پست',
-       onPressed:()=>_toggleSave(post),
-       icon:Icon(savedPostIds.contains(post['id'].toString())?Icons.bookmark:Icons.bookmark_border)),
-      const SizedBox(width:8),IconButton(tooltip:'اشتراک‌گذاری پست',onPressed:()=>_sharePost(post),icon:const Icon(Icons.share_outlined)),const SizedBox(width:12)
-     ])
-    ]));
-   }))
- ]));
+ );
+
 }
 
 class SavedPostsPage extends StatefulWidget {
