@@ -230,6 +230,7 @@ class MandatoryChannelGate extends StatefulWidget {
 
 class _MandatoryChannelGateState extends State<MandatoryChannelGate> {
   bool loading = true;
+  bool entered = false;
   String? error;
   Map<String, dynamic>? channel;
 
@@ -274,8 +275,13 @@ class _MandatoryChannelGateState extends State<MandatoryChannelGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (entered) return const HomeShell();
     if (channel != null) {
-      return ChannelPage(channel: channel!, mandatory: true);
+      return ChannelPage(
+        channel: channel!,
+        mandatory: true,
+        onMandatoryEnter: () => setState(() => entered = true),
+      );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('کانال رسمی چه خبر؟')),
@@ -1582,7 +1588,8 @@ class _ChannelHubPageState extends State<ChannelHubPage> {
 class ChannelPage extends StatefulWidget {
   final Map<String,dynamic> channel;
   final bool mandatory;
-  const ChannelPage({super.key,required this.channel,this.mandatory=false});
+  final VoidCallback? onMandatoryEnter;
+  const ChannelPage({super.key,required this.channel,this.mandatory=false,this.onMandatoryEnter});
   @override State<ChannelPage> createState()=>_ChannelPageState();
 }
 class _ChannelPageState extends State<ChannelPage>{
@@ -1630,8 +1637,7 @@ class _ChannelPageState extends State<ChannelPage>{
       if(widget.mandatory)SafeArea(top:false,child:Padding(
         padding:const EdgeInsets.fromLTRB(12,6,12,12),
         child:SizedBox(width:double.infinity,child:FilledButton.icon(
-          onPressed:()=>Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder:(_)=>const HomeShell())),
+          onPressed:widget.onMandatoryEnter,
           icon:const Icon(Icons.arrow_forward_rounded),
           label:const Text('ورود به برنامه چه خبر؟'),
         )),
