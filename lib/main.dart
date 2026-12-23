@@ -2284,6 +2284,85 @@ class _AdminMetric extends StatelessWidget {
 }
 
 
+class IncomingVoiceCallPage extends StatelessWidget {
+  final String callerName;
+  final String? avatarUrl;
+  final VoidCallback onAccept;
+  final VoidCallback onReject;
+
+  const IncomingVoiceCallPage({
+    super.key,
+    required this.callerName,
+    this.avatarUrl,
+    required this.onAccept,
+    required this.onReject,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF123B63),
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('تماس صوتی ورودی',
+                style: TextStyle(color: Colors.white70, fontSize: 18)),
+              const SizedBox(height: 32),
+              CircleAvatar(
+                radius:  60,
+                backgroundColor: Colors.white24,
+                backgroundImage: avatarUrl != null && avatarUrl!.isNotEmpty
+                    ? NetworkImage(avatarUrl!)
+                    : null,
+                child: avatarUrl == null || avatarUrl!.isEmpty
+                    ? const Icon(Icons.person, size:  60, color: Colors.white)
+                    : null,
+              ),
+              const SizedBox(height: 24),
+              Text(callerName,
+                style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              const Text('در حال تماس با شما...',
+                style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 72),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  Column(children: [
+                    FloatingActionButton(
+                      heroTag: 'reject_incoming_call',
+                      backgroundColor: Colors.red,
+                      foregroundColor: Colors.white,
+                      onPressed: onReject,
+                      child: const Icon(Icons.call_end),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('رد تماس', style: TextStyle(color: Colors.white)),
+                  ]),
+                  Column(children: [
+                    FloatingActionButton(
+                      heroTag: 'accept_incoming_call',
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      onPressed: onAccept,
+                      child: const Icon(Icons.call),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('پاسخ', style: TextStyle(color: Colors.white)),
+                  ]),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class VoiceCallPage extends StatefulWidget {
   final String userId;
   final String userName;
