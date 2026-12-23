@@ -209,13 +209,107 @@ class _StartupPageState extends State<StartupPage> {
   }
 }
 
+const officialChannelId = '8e0f2c8a-6c8b-4b9e-9f31-4f4a8d7b2026';
+
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
     stream: Supabase.instance.client.auth.onAuthStateChange,
-    builder: (context, snapshot) => Supabase.instance.client.auth.currentSession == null ? const GoogleLoginPage() : const HomeShell(),
+    builder: (context, snapshot) => Supabase.instance.client.auth.currentSession == null
+        ? const GoogleLoginPage()
+        : const MandatoryChannelGate(),
   );
+}
+
+class MandatoryChannelGate extends StatefulWidget {
+  const MandatoryChannelGate({super.key});
+  @override
+  State<MandatoryChannelGate> createState() => _MandatoryChannelGateState();
+}
+
+class _MandatoryChannelGateState extends State<MandatoryChannelGate> {
+  bool loading = true;
+  String? error;
+  Map<String, dynamic>? channel;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareMembership();
+  }
+
+  Future<void> _prepareMembership() async {
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final db = Supabase.instance.client;
+      final me = db.auth.currentUser;
+      if (me == null) throw Exception('برای ادامه باید وارد حساب شوی.');
+      final row = await db.from('channels')
+          .select('id,name,description,created_by,is_public,created_at')
+          .eq('id', officialChannelId).single();
+      final membership = await db.from('channel_members')
+          .select('channel_id').eq('channel_id', officialChannelId)
+          .eq('user_id', me.id).maybeSingle();
+      if (membership == null) {
+        await db.from('channel_members').insert({
+          'channel_id': officialChannelId,
+          'user_id': me.id,
+          'role': 'member',
+        });
+      }
+      if (!mounted) return;
+      setState(() {
+        channel = Map<String, dynamic>.from(row);
+        loading = false;
+      });
+    } catch (e) {
+      debugPrint('Mandatory channel gate failed: $e');
+      if (mounted) setState(() {
+        loading = false;
+        error = 'عضویت اجباری در کانال رسمی انجام نشد. اینترنت را بررسی کن و دوباره تلاش کن.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (channel != null) {
+      return ChannelPage(channel: channel!, mandatory: true);
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('کانال رسمی چه خبر؟')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: loading
+              ? const Column(mainAxisSize: MainAxisSize.min, children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('در حال ثبت عضویت در کانال رسمی...'),
+                ])
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.campaign_rounded, size: 56, color: Color(0xFF173B5E)),
+                  const SizedBox(height: 16),
+                  Text(error ?? 'برای ورود به برنامه باید عضو کانال رسمی شوی.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    onPressed: _prepareMembership,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('تلاش دوباره'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await Supabase.instance.client.auth.signOut();
+                    },
+                    child: const Text('خروج از حساب'),
+                  ),
+                ]),
+        ),
+      ),
+    );
+  }
 }
 
 class GoogleLoginPage extends StatefulWidget {
@@ -1487,7 +1581,8 @@ class _ChannelHubPageState extends State<ChannelHubPage> {
 
 class ChannelPage extends StatefulWidget {
   final Map<String,dynamic> channel;
-  const ChannelPage({super.key,required this.channel});
+  final bool mandatory;
+  const ChannelPage({super.key,required this.channel,this.mandatory=false});
   @override State<ChannelPage> createState()=>_ChannelPageState();
 }
 class _ChannelPageState extends State<ChannelPage>{
@@ -1521,7 +1616,7 @@ class _ChannelPageState extends State<ChannelPage>{
   }
   @override void dispose(){controller.dispose();if(realtime!=null)db.removeChannel(realtime!);super.dispose();}
   @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:Text(widget.channel['name'].toString()),actions:[if(!canPublish)IconButton(tooltip:'خروج از کانال',onPressed:leave,icon:const Icon(Icons.logout))]),
+    appBar:AppBar(title:Text(widget.channel['name'].toString()),actions:[if(!widget.mandatory&&!canPublish)IconButton(tooltip:'خروج از کانال',onPressed:leave,icon:const Icon(Icons.logout))]),
     body:Column(children:[
       if((widget.channel['description']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.all(12),child:Text(widget.channel['description'].toString())),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,
@@ -1531,7 +1626,16 @@ class _ChannelPageState extends State<ChannelPage>{
       if(canPublish)SafeArea(top:false,child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
         Expanded(child:TextField(controller:controller,minLines:1,maxLines:4,decoration:const InputDecoration(hintText:'انتشار مطلب در کانال...'))),
         IconButton.filled(onPressed:sending?null:publish,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send))
-      ])))
+      ]))),
+      if(widget.mandatory)SafeArea(top:false,child:Padding(
+        padding:const EdgeInsets.fromLTRB(12,6,12,12),
+        child:SizedBox(width:double.infinity,child:FilledButton.icon(
+          onPressed:()=>Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder:(_)=>const HomeShell())),
+          icon:const Icon(Icons.arrow_forward_rounded),
+          label:const Text('ورود به برنامه چه خبر؟'),
+        )),
+      ))
     ]));
 }
 
