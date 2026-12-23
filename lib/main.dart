@@ -1056,6 +1056,17 @@ class _DirectChatPageState extends State<DirectChatPage> {
           const SizedBox(width: 10),
           Text(widget.userName),
         ]),
+        actions: [
+          IconButton(
+            tooltip: 'تماس صوتی',
+            icon: const Icon(Icons.call),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('دکمه تماس اضافه شد؛ اتصال و برقراری تماس در مرحله بعد تکمیل می‌شود.')),
+              );
+            },
+          ),
+        ],
       ),
       body: Column(children: [
         Expanded(child: loading
